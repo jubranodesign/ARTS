@@ -1,0 +1,178 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+from services.rag_api import create_app
+
+
+class _Doc:
+    def __init__(self, page_content, metadata):
+        self.page_content = page_content
+        self.metadata = metadata
+
+
+class FakeVDB:
+    def __init__(self):
+        self.embedding_count = 2
+        self.bm25_ready = True
+        self.bm25_results = []
+        self.semantic_results = []
+        self.last_bm25 = None
+        self.last_semantic = None
+
+    def count(self):
+        return self.embedding_count
+
+    def has_bm25_index(self):
+        return self.bm25_ready
+
+    def search_bm25(self, query, k=3):
+        self.last_bm25 = (query, k)
+        return list(self.bm25_results)
+
+    def similarity_search(self, query, k=5, filter_dict=None):
+        self.last_semantic = (query, k, filter_dict)
+        return list(self.semantic_results)
+
+    def search_code(self, query, k=5, filter_dict=None):
+        if self.embedding_count == 0:
+            return "🔍 Database is currently empty."
+        docs = self.similarity_search(query, k=k, filter_dict=filter_dict)
+        formatted_results = []
+        for i, doc in enumerate(docs):
+            metadata = doc.metadata or {}
+            source = metadata.get("relative_path", "Unknown")
+            source_code = metadata.get("source_code", "")
+            is_test = metadata.get("is_test", False)
+            test_status = metadata.get("test_status", "N/A")
+            file_type = metadata.get("file_type", "code")
+            header = (
+                f"--- RESULT {i + 1} | FILE: {source} | TYPE: {file_type} "
+                f"| IS_TEST: {is_test} | STATUS: {test_status} ---"
+            )
+            formatted_results.append(f"{header}\nDESCRIPTION: {doc.page_content}\n{source_code}")
+        return "\n\n".join(formatted_results)
+
+
+@pytest.fixture
+def vdb():
+    return FakeVDB()
+
+
+@pytest.fixture
+def client(vdb):
+    with TestClient(create_app(vdb)) as test_client:
+        yield test_client
+
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "embeddings": 2, "bm25": True}
+
+
+def test_search_bm25_skips_target_file(client, vdb):
+    vdb.bm25_results = [
+        _Doc("def target():\n    pass", {"relative_path": "pkg\\target.py"}),
+        _Doc("def helper():\n    return 1", {"relative_path": "pkg/helper.py", "file_type": "code"}),
+    ]
+    response = client.post(
+        "/search/bm25",
+        json={"query": "def helper", "target_file": "pkg/target.py"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["query"] == "def_helper"
+    assert vdb.last_bm25 == ("def_helper", 3)
+    assert body["hits"][0]["relative_path"] == "pkg/helper.py"
+    assert "def helper()" in body["text"]
+
+
+def test_search_bm25_empty_index(client, vdb):
+    vdb.bm25_ready = False
+    response = client.post("/search/bm25", json={"query": "create_db"})
+    assert response.status_code == 200
+    assert "BM25 index is empty" in response.json()["text"]
+    assert response.json()["hits"] == []
+
+
+def test_search_semantic_tests(client, vdb):
+    vdb.semantic_results = [
+        _Doc(
+            "mocks a db session",
+            {
+                "relative_path": "seed_db_context_manager.py",
+                "source_code": "def test_session():\n    pass",
+                "is_test": True,
+                "file_type": "test",
+                "test_status": "passed",
+            },
+        )
+    ]
+    response = client.post(
+        "/search/golden-tests",
+        json={
+            "query": "mock get_session context manager",
+            "is_test": False,
+            "k": 4,
+            "kind": "source",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["kind"] == "golden_tests"
+    assert vdb.last_semantic == (
+        "mock get_session context manager",
+        5,
+        {"is_test": True},
+    )
+    assert body["hits"][0]["source_code"].startswith("def test_session")
+    assert "DESCRIPTION: mocks a db session" in body["text"]
+    assert "IS_TEST: True" in body["text"]
+
+
+def test_search_semantic_source_empty_store(client, vdb):
+    vdb.embedding_count = 0
+    response = client.post(
+        "/search/source",
+        json={"query": "save a study"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["kind"] == "source"
+    assert body["hits"] == []
+    assert "empty" in body["text"]
+    assert vdb.last_semantic is None
+
+
+def test_ingest_ok(client, monkeypatch):
+    calls = {}
+
+    def fake_run(vdb, mode, repo_root=None, provider=None):
+        calls["mode"] = mode
+        calls["repo_root"] = repo_root
+        return True
+
+    monkeypatch.setattr("services.rag_api.run_ingestion_mode", fake_run)
+    monkeypatch.setenv("REPO_PATH", os.getcwd())
+    response = client.post("/ingest", json={"mode": "both"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["mode"] == "both"
+    assert calls["mode"] == "both"
+    assert calls["repo_root"] == os.path.abspath(os.getcwd())
+
+
+def test_ingest_failure_is_http_500(client, monkeypatch):
+    monkeypatch.setattr("services.rag_api.run_ingestion_mode", lambda *args, **kwargs: False)
+    monkeypatch.setenv("REPO_PATH", os.getcwd())
+    response = client.post("/ingest", json={"mode": "seed"})
+    assert response.status_code == 500
+
+
+def test_ingest_missing_repo_is_http_400(client, monkeypatch):
+    monkeypatch.delenv("REPO_PATH", raising=False)
+    response = client.post("/ingest", json={"mode": "seed"})
+    assert response.status_code == 400

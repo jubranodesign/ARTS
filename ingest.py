@@ -42,7 +42,7 @@ def run_ingestion(
     is_test=False,
     repo_path: str | None = None,
     processor=None,
-):
+) -> bool:
     if provider is None:
         provider = get_ingest_model_provider()
     logger.info("Ingestion script started")
@@ -84,11 +84,13 @@ def run_ingestion(
 
         if is_successful:
             logger.info("Ingestion completed successfully; data persisted in Postgres.")
-        else:
-            logger.error("Ingestion failed during database saving")
+            return True
+        logger.error("Ingestion failed during database saving")
+        return False
 
     except Exception as e:
         logger.error("Unexpected error during ingestion: %s", e)
+        return False
 
 
 def run_ingestion_for_repo(
@@ -97,7 +99,7 @@ def run_ingestion_for_repo(
     repo_root: str | None = None,
     provider: str | None = None,
     processor: CodeProcessor | None = None,
-) -> None:
+) -> bool:
     """Run ingestion for seed_data or full source tree under repo_root."""
     if provider is None:
         provider = get_ingest_model_provider()
@@ -105,7 +107,7 @@ def run_ingestion_for_repo(
     ingest_path, is_test = resolve_ingest_target(root, mode)
     prompt = default_prompt_for_mode(mode)
     proc = processor or CodeProcessor(provider=provider, summary_prompt=prompt)
-    run_ingestion(
+    return run_ingestion(
         vdb=vdb,
         provider=provider,
         prompt=prompt,
@@ -119,12 +121,13 @@ def run_both_ingestion(
     vdb: VectorDBService,
     repo_root: str | None = None,
     provider: str | None = None,
-) -> None:
+) -> bool:
     """Seed/golden tests first, then full source (pgvector + BM25)."""
     if provider is None:
         provider = get_ingest_model_provider()
-    run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)
-    run_ingestion_for_repo(vdb, IngestMode.SOURCE, repo_root=repo_root, provider=provider)
+    seed_ok = run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)
+    source_ok = run_ingestion_for_repo(vdb, IngestMode.SOURCE, repo_root=repo_root, provider=provider)
+    return seed_ok and source_ok
 
 
 def run_ingestion_mode(
@@ -132,19 +135,20 @@ def run_ingestion_mode(
     mode: str,
     repo_root: str | None = None,
     provider: str | None = None,
-) -> None:
+) -> bool:
     """Run ingest for mode: both, seed, or source."""
     if mode == "both":
-        run_both_ingestion(vdb, repo_root=repo_root, provider=provider)
-    elif mode == "seed":
-        run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)
-    elif mode == "source":
-        run_ingestion_for_repo(vdb, IngestMode.SOURCE, repo_root=repo_root, provider=provider)
-    else:
-        raise ValueError(f"Unknown ingest mode: {mode!r}")
+        return run_both_ingestion(vdb, repo_root=repo_root, provider=provider)
+    if mode == "seed":
+        return run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)
+    if mode == "source":
+        return run_ingestion_for_repo(vdb, IngestMode.SOURCE, repo_root=repo_root, provider=provider)
+    raise ValueError(f"Unknown ingest mode: {mode!r}")
 
 
 if __name__ == "__main__":
+    import sys
+
     from shared.logging_config import configure_logging
     from shared.repo_cli import add_repo_path_argument, resolve_repo_path
 
@@ -165,7 +169,11 @@ if __name__ == "__main__":
         help="Ingest seed data, then full source (recommended setup).",
     )
     args = parser.parse_args()
-    repo_root = resolve_repo_path(args.repo_path)
+    try:
+        repo_root = resolve_repo_path(args.repo_path)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
 
     vdb = VectorDBService()
     if args.both:

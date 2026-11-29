@@ -307,6 +307,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     import argparse
+    import sys
 
     from shared.repo_cli import add_repo_path_argument, resolve_repo_path
 
@@ -320,7 +321,11 @@ if __name__ == "__main__":
         help="Agent task prompt (default: USER_TASK env or demo task: analysis_service/analysis.py).",
     )
     args = parser.parse_args()
-    repo_path = resolve_repo_path(args.repo_path)
+    try:
+        repo_path = resolve_repo_path(args.repo_path)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
     user_task = resolve_user_task(args.task)
 
     from shared.startup_checks import validate_runtime_startup

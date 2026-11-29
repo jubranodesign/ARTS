@@ -2,6 +2,7 @@
 import argparse
 import logging
 import os
+import sys
 
 from dotenv import load_dotenv
 
@@ -24,7 +25,11 @@ if __name__ == "__main__":
         help="Output CSV filename (default: my_repo_metrics.csv).",
     )
     args = parser.parse_args()
-    path_to_my_repo = resolve_repo_path(args.repo_path)
+    try:
+        path_to_my_repo = resolve_repo_path(args.repo_path)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
 
     output_excel_name = args.output
 
