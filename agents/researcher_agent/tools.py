@@ -1,20 +1,17 @@
 import logging
-import os
-import pickle
 import re
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from graph.state import AgentState
-from shared.paths import DATA_DIR
 from shared.paths import normalize_relative_path
 
 logger = logging.getLogger(__name__)
 
 
 @tool
-def search_dependencies_bm25(query: str, state: AgentState) -> str:
+def search_dependencies_bm25(query: str, state: AgentState, config: RunnableConfig) -> str:
     """
     Strict keyword-based search (BM25) to find the exact implementation and 
     source code of a specific class, method, or dependency (e.g., 'UserRepository', 'EmailService').
@@ -23,21 +20,13 @@ def search_dependencies_bm25(query: str, state: AgentState) -> str:
     """
     logger.info("Executing search_dependencies_bm25 for query: %r", query)
     try:
-        # 1. בניית הנתיב וטעינת אינדקס ה-BM25 מהדיסק
-        bm25_index_path = os.path.join(DATA_DIR, "bm25_index.pkl")
-        if not os.path.exists(bm25_index_path):
-            return f"Error: BM25 index file not found at {bm25_index_path}. Please run ingestion first."
+        vdb = config["configurable"]["vdb"]
+        if not vdb.has_bm25_index():
+            return "Error: BM25 index is empty. Please run ingestion first."
 
-        with open(bm25_index_path, "rb") as f:
-            dependency_retriever = pickle.load(f)
-        
-        # 2. הגדרת k=3 כדי לקבל מספיק תוצאות למקרה שנצטרך לסנן את קובץ המקור
-        dependency_retriever.k = 3 
-        
         processed_query = query.lower().strip()
-        processed_query = re.sub(r'^(def|class)\s+(\w+)', r'\1_\2', processed_query)
-        # 3. הרצת החיפוש מבוסס המילים (TF-IDF מתקדם)
-        results = dependency_retriever.invoke(processed_query)
+        processed_query = re.sub(r"^(def|class)\s+(\w+)", r"\1_\2", processed_query)
+        results = vdb.search_bm25(processed_query, k=3)
 
         if not results:
             return f"No exact dependency found for query: '{processed_query}'"

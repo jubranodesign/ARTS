@@ -7,7 +7,8 @@ services:
       POSTGRES_PASSWORD: arts
       POSTGRES_DB: arts
     ports:
-      - "5432:5432"
+      # Host 5432 is often taken by a local Postgres. The container still listens on 5432.
+      - "5433:5432"
     volumes:
       - arts_pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/010-vector.sql:ro

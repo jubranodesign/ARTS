@@ -256,7 +256,7 @@ def run_ingest_only(
     ingest: str,
     vdb: VectorDBService,
 ) -> None:
-    """Ingest seed/source/both into Chroma (+ BM25 on source). No graph run."""
+    """Ingest seed/source/both into Postgres (pgvector + BM25 on source). No graph run."""
     from ingest import run_ingestion_mode
 
     run_ingestion_mode(vdb, ingest, repo_root=repo_path)

@@ -68,7 +68,7 @@ def run_rag_eval(*, skip_startup_checks: bool = False) -> list:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Offline evaluation: retrieval (Chroma) or RAG (Ragas sample)."
+        description="Offline evaluation: retrieval (pgvector) or RAG (Ragas sample)."
     )
     sub = parser.add_subparsers(dest="mode", required=True)
 

@@ -28,7 +28,7 @@ def evaluate_retrieval(test_set, vstore):
         logger.debug("QUERY: %s | TARGET KEYWORD: %r", query_t, kw)
 
         # שליפה סמנטית עם ציונים
-        results = vstore.db.similarity_search_with_score(query_t, k=10)
+        results = vstore.similarity_search_with_score(query_t, k=10)
         semantic_docs = [r[0] for r in results]
         
         # הדפסת המסמכים שנשלפו לאבחון

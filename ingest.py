@@ -1,19 +1,15 @@
 import argparse
 import logging
-import os
-import pickle
 from enum import Enum
 
 from dotenv import load_dotenv
-from langchain_community.retrievers import BM25Retriever
 
 from services.code_processor import CodeProcessor
 from services.document_factory import DocumentFactory
 from services.scanner import CodeScanner
 from services.vector_db_service import VectorDBService
-from shared.paths import DATA_DIR, VECTOR_STORE_PATH, get_repo_path, get_repo_seed_path
+from shared.paths import get_repo_path, get_repo_seed_path
 from shared.repo_language import (
-    get_bm25_preprocess_func,
     get_chunk_summary_prompt,
     get_ingest_allowed_extensions,
     get_seed_summary_prompt,
@@ -76,30 +72,18 @@ def run_ingestion(
 
         success = vdb.save_documents(chunks)
 
-        dependency_retriever = None
+        bm25_saved = True
         if not is_test:
             logger.info("Building BM25 keyword index for source code...")
             bm25_documents = prepare_bm25_documents(chunks)
-
-            dependency_retriever = BM25Retriever.from_documents(
-                bm25_documents,
-                preprocess_func=get_bm25_preprocess_func(),
-            )
-
-            bm25_index_path = os.path.join(DATA_DIR, "bm25_index.pkl")
-            with open(bm25_index_path, "wb") as f:
-                pickle.dump(dependency_retriever, f)
-            logger.info("BM25 index saved to: %s", bm25_index_path)
+            bm25_saved = vdb.replace_bm25_documents(bm25_documents)
         else:
             logger.info("Skipping BM25 indexing (not required for Seed/Test data)")
 
-        is_successful = success and (is_test or dependency_retriever is not None)
+        is_successful = success and (is_test or bm25_saved)
 
         if is_successful:
-            logger.info(
-                "Ingestion completed successfully; data persisted in: %s",
-                VECTOR_STORE_PATH,
-            )
+            logger.info("Ingestion completed successfully; data persisted in Postgres.")
         else:
             logger.error("Ingestion failed during database saving")
 
@@ -136,7 +120,7 @@ def run_both_ingestion(
     repo_root: str | None = None,
     provider: str | None = None,
 ) -> None:
-    """Seed/golden tests first, then full source (Chroma + BM25)."""
+    """Seed/golden tests first, then full source (pgvector + BM25)."""
     if provider is None:
         provider = get_ingest_model_provider()
     run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)

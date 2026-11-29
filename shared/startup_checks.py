@@ -56,12 +56,12 @@ def check_llm_provider_configured(provider: str | None = None) -> None:
 
 
 def warn_if_vector_store_empty() -> None:
-    """Log a warning when Chroma has no documents (ingest not run yet)."""
+    """Log a warning when Postgres has no chunks (ingest not run yet)."""
     try:
         from services.vector_db_service import VectorDBService
 
         vdb = VectorDBService()
-        count = vdb.db._collection.count()
+        count = vdb.count()
     except Exception as exc:
         logger.warning(
             "Could not inspect vector store (ingest may be required): %s",
@@ -82,7 +82,7 @@ def validate_runtime_startup(
     warn_empty_vdb: bool = True,
     graph_overrides: dict | None = None,
 ) -> None:
-    """Fail fast on missing repo or LLM keys; optional warning for empty Chroma."""
+    """Fail fast on missing repo or LLM keys; optional warning for an empty vector store."""
     from shared.agent_llm_policy import resolved_graph_model_providers
     from shared.run_policy import get_ingest_model_provider
 

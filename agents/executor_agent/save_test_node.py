@@ -42,7 +42,6 @@ def save_test_node(state: AgentState, config: RunnableConfig):
         chunks = processor.process([doc])
         logger.debug("save_test_node chunks: %s", chunks)
 
-        # וה-DB Service שומר אותם ב-ChromaDB
         db_service.save_documents(chunks)
         logger.info("Self-Feeding: successfully indexed new test: %s", rel_path)
 
