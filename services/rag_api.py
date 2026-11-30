@@ -4,7 +4,7 @@ Postgres must already be running. From the repo root:
 
     python -m services.rag_api
 
-Or with Docker (postgres + RAG); env from .env.rag (see docker/rag.env.example):
+Or with Docker (postgres + RAG); env from .env.rag (see docs/RAG.md):
 
     docker compose up -d --build
 """
