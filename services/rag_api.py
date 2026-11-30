@@ -87,13 +87,11 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
     app = FastAPI(title="ARTS RAG", lifespan=lifespan)
 
     @app.get("/health", response_model=HealthResponse)
-    def health(request: Request) -> HealthResponse:
+    async def health(request: Request) -> HealthResponse:
         store = request.app.state.vdb
-        return HealthResponse(
-            status="ok",
-            embeddings=store.count(),
-            bm25=store.has_bm25_index(),
-        )
+        embeddings = await store.acount()
+        bm25 = await store.ahas_bm25_index()
+        return HealthResponse(status="ok", embeddings=embeddings, bm25=bm25)
 
     @app.post("/ingest", response_model=IngestResponse)
     def ingest(body: IngestRequest, request: Request) -> IngestResponse:
@@ -108,16 +106,16 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
         return IngestResponse(mode=body.mode, repo_path=repo_root, ok=True)
 
     @app.post("/search/bm25", response_model=SearchResponse)
-    def search_bm25(body: Bm25SearchRequest, request: Request) -> SearchResponse:
-        return _search_bm25(request.app.state.vdb, body)
+    async def search_bm25(body: Bm25SearchRequest, request: Request) -> SearchResponse:
+        return await _search_bm25(request.app.state.vdb, body)
 
     @app.post("/search/golden-tests", response_model=SearchResponse)
-    def search_golden_tests(body: SemanticSearchRequest, request: Request) -> SearchResponse:
-        return _search_semantic(request.app.state.vdb, body.query, is_test=True)
+    async def search_golden_tests(body: SemanticSearchRequest, request: Request) -> SearchResponse:
+        return await _search_semantic(request.app.state.vdb, body.query, is_test=True)
 
     @app.post("/search/source", response_model=SearchResponse)
-    def search_source(body: SemanticSearchRequest, request: Request) -> SearchResponse:
-        return _search_semantic(request.app.state.vdb, body.query, is_test=False)
+    async def search_source(body: SemanticSearchRequest, request: Request) -> SearchResponse:
+        return await _search_semantic(request.app.state.vdb, body.query, is_test=False)
 
     return app
 
@@ -127,12 +125,12 @@ def _bm25_query(query: str) -> str:
     return re.sub(r"^(def|class)\s+(\w+)", r"\1_\2", processed)
 
 
-def _search_bm25(vdb: VectorDBService, body: Bm25SearchRequest) -> SearchResponse:
+async def _search_bm25(vdb: VectorDBService, body: Bm25SearchRequest) -> SearchResponse:
     processed = _bm25_query(body.query)
-    if not vdb.has_bm25_index():
+    if not await vdb.ahas_bm25_index():
         return SearchResponse(kind="bm25", query=processed, text=_EMPTY_BM25_TEXT, hits=[])
 
-    results = vdb.search_bm25(processed, k=_BM25_K)
+    results = await vdb.asearch_bm25(processed, k=_BM25_K)
     if not results:
         return SearchResponse(
             kind="bm25",
@@ -183,14 +181,14 @@ def _select_bm25_hit(results, target_file: str | None):
     return None
 
 
-def _search_semantic(vdb: VectorDBService, query: str, *, is_test: bool) -> SearchResponse:
+async def _search_semantic(vdb: VectorDBService, query: str, *, is_test: bool) -> SearchResponse:
     kind: SearchKind = "golden_tests" if is_test else "source"
-    if vdb.count() == 0:
+    if await vdb.acount() == 0:
         return SearchResponse(kind=kind, query=query, text=_EMPTY_DB_TEXT, hits=[])
 
     filter_dict = {"is_test": is_test}
-    text = vdb.search_code(query, k=_SEMANTIC_K, filter_dict=filter_dict)
-    docs = vdb.similarity_search(query, k=_SEMANTIC_K, filter_dict=filter_dict)
+    text = await vdb.asearch_code(query, k=_SEMANTIC_K, filter_dict=filter_dict)
+    docs = await vdb.asimilarity_search(query, k=_SEMANTIC_K, filter_dict=filter_dict)
     hits = [_hit_from_semantic(doc) for doc in docs]
     return SearchResponse(kind=kind, query=query, text=text, hits=hits)
 
@@ -211,10 +209,15 @@ app = create_app()
 
 
 def main() -> None:
+    import asyncio
+    import sys
+
     import uvicorn
 
     load_dotenv()
     configure_logging()
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     port = int(os.getenv("RAG_PORT", "8002"))
     uvicorn.run("services.rag_api:app", host="127.0.0.1", port=port, reload=False)
 

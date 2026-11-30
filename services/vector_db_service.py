@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -171,6 +172,28 @@ class VectorDBService:
             k=k,
             filter=filter_dict,
         )
+
+    async def acount(self) -> int:
+        return await asyncio.to_thread(self.count)
+
+    async def ahas_bm25_index(self) -> bool:
+        return await asyncio.to_thread(self.has_bm25_index)
+
+    async def asearch_bm25(self, query: str, k: int = 3) -> list[Document]:
+        return await asyncio.to_thread(self.search_bm25, query, k)
+
+    async def asearch_code(
+        self, query: str, k: int = 5, filter_dict: dict | None = None
+    ) -> str:
+        return await asyncio.to_thread(self.search_code, query, k, filter_dict)
+
+    async def asimilarity_search(
+        self,
+        query: str,
+        k: int = 5,
+        filter_dict: dict | None = None,
+    ) -> list[Document]:
+        return await asyncio.to_thread(self.similarity_search, query, k, filter_dict)
 
     def clear_db(self) -> None:
         self._store.delete_collection()

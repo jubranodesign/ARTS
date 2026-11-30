@@ -54,6 +54,21 @@ class FakeVDB:
             formatted_results.append(f"{header}\nDESCRIPTION: {doc.page_content}\n{source_code}")
         return "\n\n".join(formatted_results)
 
+    async def acount(self):
+        return self.count()
+
+    async def ahas_bm25_index(self):
+        return self.has_bm25_index()
+
+    async def asearch_bm25(self, query, k=3):
+        return self.search_bm25(query, k=k)
+
+    async def asearch_code(self, query, k=5, filter_dict=None):
+        return self.search_code(query, k=k, filter_dict=filter_dict)
+
+    async def asimilarity_search(self, query, k=5, filter_dict=None):
+        return self.similarity_search(query, k=k, filter_dict=filter_dict)
+
 
 @pytest.fixture
 def vdb():
