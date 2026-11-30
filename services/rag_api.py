@@ -3,6 +3,10 @@
 Postgres must already be running. From the repo root:
 
     python -m services.rag_api
+
+Or with Docker (postgres + RAG); env from .env.rag (see docker/rag.env.example):
+
+    docker compose up -d --build
 """
 
 from __future__ import annotations
@@ -218,8 +222,9 @@ def main() -> None:
     configure_logging()
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    host = os.getenv("RAG_HOST", "127.0.0.1")
     port = int(os.getenv("RAG_PORT", "8002"))
-    uvicorn.run("services.rag_api:app", host="127.0.0.1", port=port, reload=False)
+    uvicorn.run("services.rag_api:app", host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,25 @@
 services:
+  rag:
+    build: .
+    container_name: arts-rag
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env.rag
+    environment:
+      DATABASE_URL: postgresql://arts:arts@postgres:5432/arts
+      RAG_HOST: 0.0.0.0
+      RAG_PORT: 8002
+      REPO_PATH: /workspace/repo
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      - ${REPO_PATH:-.}:/workspace/repo:ro
+    ports:
+      - "8002:8002"
+
   postgres:
     image: pgvector/pgvector:pg16
     container_name: arts-postgres
