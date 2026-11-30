@@ -9,6 +9,7 @@ from langchain_postgres import PGVector
 from sqlalchemy import create_engine, text
 
 from shared.embeddings import get_embeddings_model
+from shared.rag_config import get_database_url
 from shared.repo_language import get_bm25_preprocess_func
 
 logger = logging.getLogger(__name__)
@@ -23,13 +24,8 @@ class VectorDBService:
         collection_name: str = "codebase_index",
         embeddings=None,
     ):
-        raw_url = database_url or os.getenv("DATABASE_URL")
-        if not raw_url or not str(raw_url).strip():
-            raise RuntimeError(
-                "DATABASE_URL is required. Start Postgres with `docker compose up -d` "
-                "and set DATABASE_URL in .env."
-            )
-        self._database_url = _sqlalchemy_url(raw_url.strip())
+        raw_url = database_url or get_database_url()
+        self._database_url = _sqlalchemy_url(raw_url)
         self._collection = collection_name
         self._embeddings = embeddings or get_embeddings_model()
         self._engine = create_engine(self._database_url)

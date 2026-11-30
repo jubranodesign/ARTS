@@ -25,6 +25,7 @@ from ingest import run_ingestion_mode
 from services.vector_db_service import VectorDBService
 from shared.logging_config import configure_logging
 from shared.paths import normalize_relative_path
+from shared.rag_config import rag_listen_host, rag_listen_port
 from shared.repo_cli import resolve_repo_path
 
 logger = logging.getLogger(__name__)
@@ -222,9 +223,12 @@ def main() -> None:
     configure_logging()
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    host = os.getenv("RAG_HOST", "127.0.0.1")
-    port = int(os.getenv("RAG_PORT", "8002"))
-    uvicorn.run("services.rag_api:app", host=host, port=port, reload=False)
+    uvicorn.run(
+        "services.rag_api:app",
+        host=rag_listen_host(),
+        port=rag_listen_port(),
+        reload=False,
+    )
 
 
 if __name__ == "__main__":
