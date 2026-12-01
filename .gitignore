@@ -8,6 +8,7 @@ lib/
 # קבצי הגדרות וסודות
 .env
 .env.rag
+.env.mcp
 .flaskenv
 
 # קבצי פייתון זמניים

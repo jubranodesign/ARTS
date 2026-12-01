@@ -1,5 +1,6 @@
 # --- Core Framework & Orchestration ---
 langgraph>=0.2.70
+mcp>=1.8.0,<2
 langgraph-checkpoint-postgres>=2.0.0
 langgraph-checkpoint-sqlite>=2.0.0
 langchain-core>=0.3.45

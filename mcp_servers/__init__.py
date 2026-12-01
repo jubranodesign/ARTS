@@ -1,0 +1,1 @@
+"""MCP servers. The graph is a client; these processes are the servers."""

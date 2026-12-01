@@ -38,6 +38,18 @@ docker compose up -d --build
 
 Cloud Run: set the same env names via **variables + Secret Manager** (no `.env.rag` file in the image).
 
+## Researcher access
+
+**Today:** the graph uses `VectorDBService` in-process for search (same Postgres as RAG).
+
+**Planned:** researcher tools → [MCP](MCP.md) (SSE) → these HTTP routes:
+
+- `POST /search/bm25`
+- `POST /search/golden-tests`
+- `POST /search/source`
+
+File tools stay in the graph process.
+
 ## Env contract
 
 | Variable | Required | Notes |
@@ -69,4 +81,4 @@ curl -X POST http://127.0.0.1:8002/ingest -H "Content-Type: application/json" -d
 
 ## Docker image
 
-Built from repo `Dockerfile` + `requirements-rag.txt` (no agents/graph). Clients should use `RAG_BASE_URL`, not hard-coded ports in code.
+Built from `docker/rag/Dockerfile` + `requirements-rag.txt` (no agents/graph). Clients should use `RAG_BASE_URL`, not hard-coded ports in code.
