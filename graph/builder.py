@@ -1,8 +1,9 @@
-import os
-import sqlite3
 from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
-from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg import Connection
+
+from shared.rag_config import get_database_url
 
 from agents.designer_agent.call_reviewer import call_reviewer
 from agents.designer_agent.final_cleaner_designer import final_cleaner_designer
@@ -122,26 +123,29 @@ _app_instance = None
 _app_conn = None
 
 
-def build_app(checkpoint_path: str | None = None):
+def build_app():
     """
-    Compile the graph with a SQLite checkpointer.
-    Returns (app, conn). Caller should conn.close() when done (or use a cached singleton via build_app() with no args).
+    Compile the graph with a sync Postgres checkpointer (same DATABASE_URL as the vector store).
+    Returns (app, conn). Caller should conn.close() when done.
     """
     global _app_instance, _app_conn
 
-    path = checkpoint_path or os.environ.get("CHECKPOINT_DB", "checkpoints.sqlite")
-    if _app_instance is not None and checkpoint_path is None:
+    if _app_instance is not None and _app_conn is not None and not _app_conn.closed:
         return _app_instance, _app_conn
 
-    if _app_conn is not None:
-        _app_conn.close()
-
-    conn = sqlite3.connect(path, check_same_thread=False)
-    memory = SqliteSaver(conn)
+    conn = Connection.connect(_psycopg_url(get_database_url()), autocommit=True, prepare_threshold=0)
+    memory = PostgresSaver(conn)
+    memory.setup()
     compiled = workflow.compile(checkpointer=memory, interrupt_before=["wait_for_task"])
     _app_instance = compiled
     _app_conn = conn
     return compiled, conn
+
+
+def _psycopg_url(url: str) -> str:
+    if url.startswith("postgresql+psycopg://"):
+        return "postgresql://" + url[len("postgresql+psycopg://") :]
+    return url
 
 
 def __getattr__(name: str):

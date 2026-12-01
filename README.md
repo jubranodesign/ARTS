@@ -305,9 +305,9 @@ Semantic/BM25 tools expect a populated Chroma store under `data/vector_store` an
 
 The writer uses tools to **read and write files under `REPO_PATH`**, typically under `tests/…`. The executor runs tests via **pytest** (Python default) or your **BYOR runner** with `cwd=REPO_PATH`. Install target-repo dependencies in the same environment ([docs/TARGET_REPO.md](docs/TARGET_REPO.md)). Use a disposable clone or branch.
 
-### Checkpoint SQLite
+### Checkpoints (Postgres)
 
-Runs persist LangGraph state to `checkpoints.sqlite` (or `CHECKPOINT_DB`). Re-use the same `thread_id` to continue threads; delete the file for a clean slate. Checkpoints support **audit and resume** — they do **not** automatically revert failed test-repair attempts to an earlier graph state (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) § Test repair loop).
+Runs persist LangGraph state in Postgres (`DATABASE_URL`), same database as the vector store. Re-use the same `thread_id` to continue a thread. Checkpoints support **audit and resume** — they do **not** automatically revert failed test-repair attempts to an earlier graph state (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) § Test repair loop).
 
 ## Project layout (short)
 

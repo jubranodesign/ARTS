@@ -123,7 +123,7 @@ def run_test_system_stream(
         )
     finally:
         conn.close()
-        print("Cleanup: SQLite connection closed.")
+        print("Cleanup: Postgres checkpoint connection closed.")
 
 
 def _run_test_system_stream_impl(

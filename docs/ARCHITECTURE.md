@@ -60,7 +60,7 @@ On pytest failure:
 3. The writer may **`write_local_file`** (full file) or **`patch_test_code`** (SEARCH/REPLACE blocks via `utils/patch.py`) — repair prompts favor **surgical patches**.
 4. If max attempts is reached, the graph **stops** (no further writer loop).
 
-**Checkpoints** (`checkpoints.sqlite`) record graph state for **resume and inspection** (`get_state_history` in `main.py`). There is **no automatic rollback** to a prior checkpoint or git state when repairs fail; use version control on `REPO_PATH` for file-level recovery.
+**Checkpoints** live in Postgres (`DATABASE_URL`, LangGraph tables created by `PostgresSaver.setup()`). They record graph state for **resume and inspection** (`get_state_history` in `main.py`). There is **no automatic rollback** to a prior checkpoint or git state when repairs fail; use version control on `REPO_PATH` for file-level recovery.
 
 ---
 
