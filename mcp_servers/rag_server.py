@@ -5,9 +5,10 @@ from __future__ import annotations
 import httpx
 from mcp.server.fastmcp import FastMCP
 
-from shared.mcp_config import mcp_listen_host, mcp_listen_port, rag_base_url
+from shared.mcp_rag_config import mcp_rag_listen_host, mcp_rag_listen_port
+from shared.rag_config import rag_base_url
 
-mcp = FastMCP("arts-rag", host=mcp_listen_host(), port=mcp_listen_port())
+mcp = FastMCP("arts-rag", host=mcp_rag_listen_host(), port=mcp_rag_listen_port())
 
 
 async def _post(path: str, payload: dict) -> str:

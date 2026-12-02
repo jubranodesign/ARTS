@@ -1,0 +1,59 @@
+# Files HTTP + MCP (read / write / patch)
+
+Async MCP server (`mcp_servers/files_server.py`) proxies the same file tools as the LangGraph agents to **Files HTTP** (`FILES_BASE_URL`). Transport: **SSE** on `MCP_FILES_HOST`/`MCP_FILES_PORT` (default `8005`).
+
+```
+Target (future): LangGraph → MCP (SSE) → Files HTTP → REPO_PATH
+Today:           LangGraph → read_local_file / write_local_file in-process; MCP+Files for testing/deploy
+```
+
+The graph does **not** call MCP yet. A follow-up branch will add an MCP client + async tools. **Auth** is a later branch.
+
+## Tool ↔ route mapping
+
+| Agent tool | Files HTTP | MCP tool |
+|------------|------------|----------|
+| `read_local_file` | `POST /read` | `read_local_file` |
+| `write_local_file` | `POST /write` | `write_local_file` |
+| `patch_test_code` | `POST /patch` | `patch_test_code` |
+
+Response field for agents/Inspector: **`text`** (same strings as in-process tools).
+
+## Run locally (without Docker)
+
+```bash
+# REPO_PATH in .env
+python -m services.files_api
+python -m mcp_servers.files_server
+```
+
+- Files API: `http://127.0.0.1:8004/docs`
+- MCP SSE: `http://127.0.0.1:8005/sse`
+
+## Docker Compose
+
+```bash
+docker compose up -d --build files mcp-files
+```
+
+| Service | Port | Notes |
+|---------|------|--------|
+| `files` | 8004 | Mounts `REPO_PATH` **read-write** at `/workspace/repo` |
+| `mcp-files` | 8005 | `FILES_BASE_URL=http://files:8004` |
+
+Env templates: `docker/files.env.example`, `docker/mcp-files.env.example`
+
+## Env
+
+| Variable | Who | Notes |
+|----------|-----|--------|
+| `REPO_PATH` | Files API | Required; default repo root for all routes |
+| `FILES_HOST` / `FILES_PORT` | Files API | Default `8004` |
+| `FILES_BASE_URL` | MCP files server | Host `http://127.0.0.1:8004`; compose `http://files:8004` |
+| `MCP_FILES_HOST` / `MCP_FILES_PORT` | MCP files | Default `8005` |
+| `MCP_FILES_BASE_URL` | future graph client | Base URL; client adds `/sse` |
+
+## Images
+
+- `docker/files/Dockerfile` + `requirements-files.txt`
+- `docker/mcp-files/Dockerfile` + `requirements-mcp-files.txt`

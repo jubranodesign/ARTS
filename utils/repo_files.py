@@ -1,11 +1,10 @@
 import os
-
-from langchain_core.runnables import RunnableConfig
+from collections.abc import Mapping
 
 from shared.paths import get_safe_full_path
 
 
-def repo_path_from_config(config: RunnableConfig) -> str:
+def repo_path_from_config(config: Mapping) -> str:
     return config["configurable"]["repo_path"]
 
 

@@ -23,3 +23,7 @@ def rag_listen_host() -> str:
 def rag_listen_port() -> int:
     raw = (os.getenv("RAG_PORT") or os.getenv("PORT") or "8002").strip()
     return int(raw)
+
+
+def rag_base_url() -> str:
+    return (os.getenv("RAG_BASE_URL") or "http://127.0.0.1:8002").rstrip("/")

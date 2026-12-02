@@ -22,19 +22,49 @@ services:
     ports:
       - "8002:8002"
 
-  mcp:
+  mcp-rag:
     build:
       context: .
-      dockerfile: docker/mcp/Dockerfile
-    container_name: arts-mcp
+      dockerfile: docker/mcp-rag/Dockerfile
+    container_name: arts-mcp-rag
     depends_on:
       - rag
     environment:
-      MCP_HOST: 0.0.0.0
-      MCP_PORT: 8003
+      MCP_RAG_HOST: 0.0.0.0
+      MCP_RAG_PORT: 8003
       RAG_BASE_URL: http://rag:8002
     ports:
       - "8003:8003"
+
+  files:
+    build:
+      context: .
+      dockerfile: docker/files/Dockerfile
+    container_name: arts-files
+    env_file:
+      - .env.files
+    environment:
+      FILES_HOST: 0.0.0.0
+      FILES_PORT: 8004
+      REPO_PATH: /workspace/repo
+    volumes:
+      - ${REPO_PATH:-.}:/workspace/repo
+    ports:
+      - "8004:8004"
+
+  mcp-files:
+    build:
+      context: .
+      dockerfile: docker/mcp-files/Dockerfile
+    container_name: arts-mcp-files
+    depends_on:
+      - files
+    environment:
+      MCP_FILES_HOST: 0.0.0.0
+      MCP_FILES_PORT: 8005
+      FILES_BASE_URL: http://files:8004
+    ports:
+      - "8005:8005"
 
   postgres:
     image: pgvector/pgvector:pg16
