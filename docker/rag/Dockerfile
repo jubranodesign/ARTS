@@ -7,7 +7,12 @@ COPY requirements-rag.txt .
 RUN pip install --no-cache-dir -r requirements-rag.txt
 
 COPY ingest.py .
-COPY services/ services/
+COPY services/__init__.py services/__init__.py
+COPY services/rag_api.py services/rag_api.py
+COPY services/vector_db_service.py services/vector_db_service.py
+COPY services/code_processor.py services/code_processor.py
+COPY services/document_factory.py services/document_factory.py
+COPY services/scanner.py services/scanner.py
 COPY shared/ shared/
 COPY utils/ utils/
 

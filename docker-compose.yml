@@ -66,6 +66,22 @@ services:
     ports:
       - "8005:8005"
 
+  sandbox:
+    build:
+      context: .
+      dockerfile: docker/sandbox/Dockerfile
+    container_name: arts-sandbox
+    env_file:
+      - .env.sandbox
+    environment:
+      SANDBOX_HOST: 0.0.0.0
+      SANDBOX_PORT: 8006
+      REPO_PATH: /workspace/repo
+    volumes:
+      - ${REPO_PATH:-.}:/workspace/repo
+    ports:
+      - "8006:8006"
+
   postgres:
     image: pgvector/pgvector:pg16
     container_name: arts-postgres

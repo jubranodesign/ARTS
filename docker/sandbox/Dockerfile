@@ -1,0 +1,29 @@
+# Isolated pytest runner. Installs the target repo on demand, not ARTS.
+FROM python:3.12-slim-bookworm
+
+WORKDIR /app
+
+COPY requirements-sandbox.txt .
+RUN pip install --no-cache-dir -r requirements-sandbox.txt
+
+COPY services/__init__.py services/__init__.py
+COPY services/sandbox_api.py services/sandbox_api.py
+COPY shared/__init__.py shared/__init__.py
+COPY shared/sandbox_config.py shared/sandbox_config.py
+COPY shared/logging_config.py shared/logging_config.py
+COPY shared/repo_cli.py shared/repo_cli.py
+COPY shared/paths.py shared/paths.py
+COPY shared/repo_language.py shared/repo_language.py
+COPY shared/run_policy.py shared/run_policy.py
+COPY utils/__init__.py utils/__init__.py
+COPY utils/testing.py utils/testing.py
+COPY utils/runner_loader.py utils/runner_loader.py
+
+ENV PYTHONUNBUFFERED=1 \
+    SANDBOX_HOST=0.0.0.0 \
+    SANDBOX_PORT=8006 \
+    REPO_PATH=/workspace/repo
+
+EXPOSE 8006
+
+CMD ["python", "-m", "services.sandbox_api"]
