@@ -21,7 +21,54 @@ from shared.constants import resolve_user_task
 from shared.graph_config import build_langgraph_run_config
 from utils.utils import get_clean_text
 
-# טעינת משתני סביבה (API Keys) — load_dotenv() runs at top of this module
+_TOOL_TEXT_LIMIT = 3000
+
+
+def _clip(text: str, limit: int = _TOOL_TEXT_LIMIT) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "\n… [truncated]"
+
+
+def _format_tool_args(args) -> str:
+    if not isinstance(args, dict):
+        return _clip(str(args), 500)
+    if not args:
+        return "(no args)"
+    lines = []
+    for key, value in args.items():
+        rendered = value if isinstance(value, str) else str(value)
+        lines.append(f"{key}={_clip(rendered, 500)}")
+    return "\n".join(lines)
+
+
+def _print_tool_activity(console: Console, node_name: str, output) -> None:
+    """Print tool arguments on agent nodes and tool results on *_tools nodes."""
+    if not isinstance(output, dict):
+        return
+    messages = output.get("messages") or []
+    if node_name.endswith("_tools"):
+        for msg in messages:
+            name = getattr(msg, "name", None) or "tool"
+            content = _clip(get_clean_text(getattr(msg, "content", "")))
+            console.print(
+                Panel(
+                    content or "(empty)",
+                    title=f"Tool result: {name}",
+                    border_style="cyan",
+                )
+            )
+        return
+    for msg in messages:
+        for tool in getattr(msg, "tool_calls", None) or []:
+            name = tool.get("name", "tool")
+            console.print(
+                Panel(
+                    _format_tool_args(tool.get("args")),
+                    title=f"Tool call: {name}",
+                    border_style="yellow",
+                )
+            )
 
 
 def create_vector_db() -> VectorDBService:
@@ -208,9 +255,6 @@ async def _run_test_system_stream_impl(
                     
                     if safe_content:
                         console.print(Panel(safe_content, title=title, border_style=style))
-                    
-                    if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
-                        console.print(f"🛠️ Calling tools: {[t['name'] for t in last_msg.tool_calls]}")
 
             # --- FINAL_CLEANER ---
             elif node_name == "final_cleaner":
@@ -224,16 +268,7 @@ async def _run_test_system_stream_impl(
                 if "messages" in output:
                     last_msg = output["messages"][-1]
                     safe_content = get_clean_text(last_msg.content)
-                    
-                    # הצגת פעולות הכלים
-                    if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
-                        for tool in last_msg.tool_calls:
-                            if tool['name'] == "read_local_file":
-                                console.print(f"📖 [yellow]Reading source code:[/yellow] {tool['args'].get('file_path')}")
-                            elif tool['name'] == "write_local_file":
-                                console.print(f"💾 [green]Saving test file:[/green] {tool['args'].get('file_path')}")
-                    
-                    # הצגת קוד ה-Python שנוצר עם Markdown
+
                     if safe_content:
                         console.print(Panel(Markdown(safe_content), title="💻 Generated Python Code", border_style="blue"))
 
@@ -249,7 +284,9 @@ async def _run_test_system_stream_impl(
                     console.print(f"❌ [bold red]Pytest Failed![/bold red]")
                     # מציגים רק את סוף הלוג כדי לא להציף את המסך
                     short_logs = "\n".join(logs.splitlines()[-15:]) 
-                    console.print(Panel(short_logs, title="⚠️ Failure Logs (Last 15 lines)", border_style="red"))   
+                    console.print(Panel(short_logs, title="⚠️ Failure Logs (Last 15 lines)", border_style="red"))
+
+            _print_tool_activity(console, node_name, output)
 
     # 3. סיום - מחוץ ללולאת ה-stream
     final_state = (await app.aget_state(config)).values
