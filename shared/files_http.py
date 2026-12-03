@@ -32,11 +32,9 @@ async def post_files_tool_text(path: str, payload: dict) -> str:
     return text if isinstance(text, str) else ""
 
 
-def read_file_content_sync(file_path: str, repo_path: str | None = None) -> str:
+def read_file_content_sync(file_path: str) -> str:
     """Raw repo file text for prompts (`POST /read` with response_format=content)."""
     payload: dict = {"file_path": file_path, "response_format": "content"}
-    if repo_path:
-        payload["repo_path"] = repo_path
     body = post_files_sync("/read", payload)
     if isinstance(body, str):
         return body

@@ -19,7 +19,7 @@ from shared.constants import resolve_user_task
 from shared.graph_config import GRAPH_CONFIG_OVERRIDE_KEYS
 from shared.graph_service_config import graph_listen_host, graph_listen_port
 from shared.logging_config import configure_logging
-from shared.repo_cli import resolve_repo_path
+from shared.repo_cli import service_repo_root
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ def create_app() -> FastAPI:
     @app.post("/runs", response_model=RunResponse)
     async def run_agent(body: RunRequest) -> RunResponse:
         try:
-            resolve_repo_path(body.repo_path)
+            service_repo_root(body.repo_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         task = resolve_user_task(body.user_task)
@@ -85,7 +85,7 @@ def create_app() -> FastAPI:
         try:
             result = await run_graph_async(
                 task,
-                repo_path=body.repo_path,
+                repo_path=None,
                 overrides=overrides,
             )
         except Exception as exc:

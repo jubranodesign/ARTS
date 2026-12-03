@@ -56,6 +56,15 @@ def test_read_missing(client):
     assert "Error: File not found" in text
 
 
+def test_read_rejects_client_repo_path(client, repo):
+    response = client.post(
+        "/read",
+        json={"file_path": "src/foo.py", "repo_path": str(repo) + "_other"},
+    )
+    assert response.status_code == 400
+    assert "Do not send repo_path" in response.json()["detail"]
+
+
 def test_write(client, repo):
     response = client.post(
         "/write",

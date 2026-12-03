@@ -13,6 +13,7 @@ from graph.builder import build_app, close_app
 from graph.run_log import RunLog
 from shared.constants import resolve_user_task
 from shared.graph_config import build_langgraph_run_config
+from shared.paths import get_repo_path
 from shared.repo_cli import resolve_repo_path
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,10 @@ async def run_graph_async(
 
     ``on_update`` is called as ``(node_name, output)`` for each stream step (CLI UI).
     """
-    resolved_repo = resolve_repo_path(repo_path)
+    if repo_path is None:
+        resolved_repo = get_repo_path()
+    else:
+        resolved_repo = resolve_repo_path(repo_path)
     task = resolve_user_task(user_task)
     config = build_langgraph_run_config(resolved_repo, overrides=overrides)
     thread_id = config["configurable"]["thread_id"]

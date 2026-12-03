@@ -71,7 +71,7 @@ Full RAG-only list: `docker/rag.env.example` → copy to `.env.rag` (gitignored)
 | `POST` | `/search/bm25` | BM25 search |
 | `POST` | `/search/golden-tests` | Semantic (seed / tests) |
 | `POST` | `/search/source` | Semantic (source) |
-| `POST` | `/ingest` | Body: `mode` (`seed` \| `source` \| `both`), optional `repo_path` |
+| `POST` | `/ingest` | Body: `mode` (`seed` \| `source` \| `both`). Do not send `repo_path`; use service `REPO_PATH` / compose mount |
 
 **Ingest example (host):**
 

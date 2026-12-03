@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from shared.files_config import files_listen_host, files_listen_port
 from shared.logging_config import configure_logging
-from shared.repo_cli import resolve_repo_path
+from shared.repo_cli import service_repo_root
 from utils.patch import apply_search_replace_patch
 from utils.repo_files import read_repo_text, resolve_repo_file, write_repo_text
 
@@ -67,7 +67,7 @@ class HealthResponse(BaseModel):
 
 def _resolve_repo(repo_path: str | None) -> str:
     try:
-        return resolve_repo_path(repo_path)
+        return service_repo_root(repo_path)
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -124,7 +124,7 @@ def create_app() -> FastAPI:
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
         try:
-            repo_root = await _run_sync(resolve_repo_path, None)
+            repo_root = await _run_sync(service_repo_root, None)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         exists = os.path.isdir(repo_root)

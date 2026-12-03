@@ -33,11 +33,9 @@ async def post_rag_tool_text(path: str, payload: dict) -> str:
     return text if isinstance(text, str) else ""
 
 
-def post_ingest_sync(mode: str, repo_path: str | None = None) -> bool:
+def post_ingest_sync(mode: str) -> bool:
     """POST /ingest (seed | source | both). Returns False on HTTP/JSON errors."""
     payload: dict = {"mode": mode}
-    if repo_path:
-        payload["repo_path"] = repo_path
     body = post_json_sync(
         rag_base_url(),
         "/ingest",
@@ -50,11 +48,9 @@ def post_ingest_sync(mode: str, repo_path: str | None = None) -> bool:
     return bool(body.get("ok"))
 
 
-def ingest_test_file_sync(file_path: str, repo_path: str | None = None) -> bool:
+def ingest_test_file_sync(file_path: str) -> bool:
     """POST /ingest/test-file after a passing test run."""
     payload: dict = {"file_path": file_path}
-    if repo_path:
-        payload["repo_path"] = repo_path
     body = post_json_sync(
         rag_base_url(),
         "/ingest/test-file",

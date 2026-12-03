@@ -191,3 +191,14 @@ def test_ingest_missing_repo_is_http_400(client, monkeypatch):
     monkeypatch.delenv("REPO_PATH", raising=False)
     response = client.post("/ingest", json={"mode": "seed"})
     assert response.status_code == 400
+
+
+def test_ingest_rejects_client_repo_path(client, monkeypatch):
+    monkeypatch.setenv("REPO_PATH", os.getcwd())
+    response = client.post(
+        "/ingest",
+        json={"mode": "both", "repo_path": r"C:\tmp\other_repo"},
+    )
+    assert response.status_code == 400
+    assert "Do not send repo_path" in response.json()["detail"]
+    assert os.environ["REPO_PATH"] == os.getcwd()

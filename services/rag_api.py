@@ -26,7 +26,7 @@ from services.vector_db_service import VectorDBService
 from shared.logging_config import configure_logging
 from shared.paths import normalize_relative_path
 from shared.rag_config import rag_listen_host, rag_listen_port
-from shared.repo_cli import resolve_repo_path
+from shared.repo_cli import service_repo_root
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +112,7 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
     @app.post("/ingest/test-file", response_model=IngestTestFileResponse)
     def ingest_test_file(body: IngestTestFileRequest, request: Request) -> IngestTestFileResponse:
         try:
-            repo_root = resolve_repo_path(body.repo_path)
+            repo_root = service_repo_root(body.repo_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         logger.info("HTTP ingest test file=%s repo=%s", body.file_path, repo_root)
@@ -128,7 +128,7 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
     @app.post("/ingest", response_model=IngestResponse)
     def ingest(body: IngestRequest, request: Request) -> IngestResponse:
         try:
-            repo_root = resolve_repo_path(body.repo_path)
+            repo_root = service_repo_root(body.repo_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         logger.info("HTTP ingest mode=%s repo=%s", body.mode, repo_root)

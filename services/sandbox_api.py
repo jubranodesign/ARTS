@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from shared.logging_config import configure_logging
 from shared.paths import get_safe_full_path, get_source_service_dir
 from shared.repo_language import is_python_pipeline
-from shared.repo_cli import resolve_repo_path
+from shared.repo_cli import service_repo_root
 from shared.sandbox_config import sandbox_listen_host, sandbox_listen_port
 from utils.testing import run_tests
 
@@ -55,7 +55,7 @@ class HealthResponse(BaseModel):
 
 def _resolve_repo(repo_path: str | None) -> str:
     try:
-        return resolve_repo_path(repo_path)
+        return service_repo_root(repo_path)
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -147,7 +147,7 @@ def create_app() -> FastAPI:
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
         try:
-            repo_root = await asyncio.to_thread(resolve_repo_path, None)
+            repo_root = await asyncio.to_thread(service_repo_root, None)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return HealthResponse(
