@@ -19,6 +19,7 @@ from shared.repo_language import (
 )
 from utils.failure_analyzer import analyze_test_failure
 from utils.log_format import log_tail
+from utils.messages import get_clean_text
 from utils.utils import count_test_cases_from_list, get_import_path, get_test_path
 
 logger = logging.getLogger(__name__)
@@ -45,9 +46,11 @@ def handle_post_tool_success(state: AgentState) -> Optional[dict]:
     if last_tool_msg.name == "patch_test_code":
         logger.debug("last_tool_msg.content %s", last_tool_msg.content)
 
+    tool_text = get_clean_text(last_tool_msg.content).upper()
+
     if (
         last_tool_msg.name == "write_local_file"
-        and "SUCCESS" in last_tool_msg.content.upper()
+        and "SUCCESS" in tool_text
     ):
         return {
             "messages": [
@@ -57,7 +60,7 @@ def handle_post_tool_success(state: AgentState) -> Optional[dict]:
 
     if (
         last_tool_msg.name == "patch_test_code"
-        and "SUCCESSFULLY" in last_tool_msg.content.upper()
+        and "SUCCESSFULLY" in tool_text
     ):
         logger.info("Patch applied successfully; resetting state status and routing to executor")
         return {
