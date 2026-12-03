@@ -4,7 +4,7 @@ from langchain_core.messages import SystemMessage
 from langgraph.graph.state import RunnableConfig
 
 from shared.repo_language import get_designer_prompt_template
-from agents.shared.agent_tools import AGENT_TOOLS
+from graph.bound_tools import read_tools
 from graph.state import AgentState
 from shared.config import setup_node_llm
 from shared.logging_rules import SHARED_LOGGING_RULES
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 def call_designer(state: AgentState, config: RunnableConfig):
     # 1. הגדרת ה-LLM (לפי ההמלצה: Qwen-2.5-32b או Gemini)
-    llm = setup_node_llm(config, AGENT_TOOLS, node_id="designer")
+    llm = setup_node_llm(config, read_tools(), node_id="designer")
 
     # 2. שליפת נתונים בסיסיים מה-State
     architecture_summary = state.get("architecture_summary", "No summary available")

@@ -1,3 +1,6 @@
+import asyncio
+import sys
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -7,7 +10,7 @@ from shared.logging_config import configure_logging
 configure_logging()
 
 from langchain_core.messages import HumanMessage
-from graph.builder import build_app
+from graph.builder import build_app, close_app
 from services.code_processor import CodeProcessor
 from services.vector_db_service import VectorDBService # הייבוא של הגרף המקומפל מה-Builder
 from rich.console import Console
@@ -109,10 +112,30 @@ def run_test_system_stream(
     user_task: str | None = None,
     configurable: dict | None = None,
 ):
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    asyncio.run(
+        _run_test_system_stream(
+            repo_path,
+            vdb,
+            processor=processor,
+            user_task=user_task,
+            configurable=configurable,
+        )
+    )
+
+
+async def _run_test_system_stream(
+    repo_path: str,
+    vdb: VectorDBService,
+    processor: CodeProcessor | None = None,
+    user_task: str | None = None,
+    configurable: dict | None = None,
+):
     console = Console()
-    app, conn = build_app()
+    app, conn = await build_app()
     try:
-        return _run_test_system_stream_impl(
+        await _run_test_system_stream_impl(
             console,
             app,
             repo_path,
@@ -122,11 +145,11 @@ def run_test_system_stream(
             configurable=configurable,
         )
     finally:
-        conn.close()
+        await close_app(conn)
         print("Cleanup: Postgres checkpoint connection closed.")
 
 
-def _run_test_system_stream_impl(
+async def _run_test_system_stream_impl(
     console,
     app,
     repo_path: str,
@@ -150,7 +173,7 @@ def _run_test_system_stream_impl(
     user_task = resolve_user_task(user_task)
 
     # עדכון ה-State הראשוני
-    app.update_state(config, {
+    await app.aupdate_state(config, {
         "user_input": user_task, 
         "messages": [HumanMessage(content=user_task)],
         # אנחנו מאתחלים את הסטטוס ל-pending כדי שה-Writer ידע שזה סבב ראשון
@@ -161,7 +184,7 @@ def _run_test_system_stream_impl(
     console.print(f"🔍 [bold yellow]Analyzing project for task:[/bold yellow] '{user_task}'...\n")
 
     # 2. Streaming - מעבר על כל ה-Nodes בגרף
-    for event in app.stream(None, config, stream_mode="updates"):
+    async for event in app.astream(None, config, stream_mode="updates"):
         for node_name, output in event.items():
             console.print(f"\n[bold reverse] NODE: {node_name.upper()} [/bold reverse]")
             
@@ -229,7 +252,7 @@ def _run_test_system_stream_impl(
                     console.print(Panel(short_logs, title="⚠️ Failure Logs (Last 15 lines)", border_style="red"))   
 
     # 3. סיום - מחוץ ללולאת ה-stream
-    final_state = app.get_state(config).values
+    final_state = (await app.aget_state(config)).values
     final_status = final_state.get("test_run_status", "unknown")
 
     console.print("\n")

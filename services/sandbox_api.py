@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from shared.logging_config import configure_logging
 from shared.paths import get_safe_full_path, get_source_service_dir
+from shared.repo_language import is_python_pipeline
 from shared.repo_cli import resolve_repo_path
 from shared.sandbox_config import sandbox_listen_host, sandbox_listen_port
 from utils.testing import run_tests
@@ -71,7 +72,7 @@ def _contained(repo_root: str, full_path: str) -> bool:
 def _pytest_env(repo_root: str, target_file: str | None) -> dict[str, str]:
     env = os.environ.copy()
     parts = [repo_root]
-    if target_file and target_file.strip():
+    if is_python_pipeline() and target_file and target_file.strip():
         service_dir = get_source_service_dir(repo_root, target_file.strip())
         if service_dir:
             parts.append(service_dir)

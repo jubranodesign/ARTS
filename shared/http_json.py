@@ -1,0 +1,61 @@
+"""Thin POST+JSON helper for internal HTTP services (Files, RAG, Sandbox)."""
+
+from __future__ import annotations
+
+import httpx
+
+
+def _http_error_message(label: str, path: str, base: str, exc: httpx.HTTPError) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        detail = exc.response.text
+        return f"Error calling {label} {path}: HTTP {exc.response.status_code} {detail}"
+    return (
+        f"Error calling {label} {path}: {exc}. "
+        f"Is the {label} service running at {base}?"
+    )
+
+
+async def post_json_async(
+    base: str,
+    path: str,
+    payload: dict,
+    *,
+    timeout: float,
+    label: str,
+) -> dict | str:
+    """POST JSON; returns parsed body dict or an error message string."""
+    root = base.rstrip("/")
+    url = f"{root}{path}"
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(url, json=payload, timeout=timeout)
+            response.raise_for_status()
+            body = response.json()
+    except httpx.HTTPError as exc:
+        return _http_error_message(label, path, root, exc)
+    if isinstance(body, dict):
+        return body
+    return f"Error: invalid {label} API response"
+
+
+def post_json_sync(
+    base: str,
+    path: str,
+    payload: dict,
+    *,
+    timeout: float,
+    label: str,
+) -> dict | str:
+    """Sync POST JSON; returns parsed body dict or an error message string."""
+    root = base.rstrip("/")
+    url = f"{root}{path}"
+    try:
+        with httpx.Client() as client:
+            response = client.post(url, json=payload, timeout=timeout)
+            response.raise_for_status()
+            body = response.json()
+    except httpx.HTTPError as exc:
+        return _http_error_message(label, path, root, exc)
+    if isinstance(body, dict):
+        return body
+    return f"Error: invalid {label} API response"

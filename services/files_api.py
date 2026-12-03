@@ -13,7 +13,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Callable, TypeVar
+from typing import Callable, Literal, TypeVar
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -30,9 +30,16 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 
+ReadFormat = Literal["tool", "content"]
+
+
 class ReadRequest(BaseModel):
     file_path: str = Field(min_length=1, description="Relative to REPO_PATH / repo root")
     repo_path: str | None = None
+    response_format: ReadFormat = Field(
+        default="tool",
+        description="tool: MCP/agent tool text; content: raw file body for prompts",
+    )
 
 
 class WriteRequest(BaseModel):
@@ -49,6 +56,7 @@ class PatchRequest(BaseModel):
 
 class TextResponse(BaseModel):
     text: str
+    content: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -68,18 +76,20 @@ async def _run_sync(fn: Callable[..., T], *args, **kwargs) -> T:
     return await asyncio.to_thread(fn, *args, **kwargs)
 
 
-def _read_sync(repo_root: str, file_path: str) -> str:
+def _read_file(repo_root: str, file_path: str) -> tuple[str, str | None]:
+    """Return (tool_text_or_error, raw_content_or_none)."""
     logger.info("Reading file: %s", file_path)
     full_path = resolve_repo_file(repo_root, file_path)
     if not os.path.exists(full_path):
-        return (
+        err = (
             f"Error: File not found. Tried to access: {full_path}. "
             "Ensure your path is relative to the project root."
         )
+        return err, None
     content = read_repo_text(repo_root, file_path)
-    response = f"SUCCESS: File read from absolute path: {full_path}\n{content}"
-    logger.debug("Reading file response length=%s", len(response))
-    return response
+    tool_text = f"SUCCESS: File read from absolute path: {full_path}\n{content}"
+    logger.debug("Reading file response length=%s", len(tool_text))
+    return tool_text, content
 
 
 def _write_sync(repo_root: str, file_path: str, content: str) -> str:
@@ -123,8 +133,12 @@ def create_app() -> FastAPI:
     @app.post("/read", response_model=TextResponse)
     async def read(body: ReadRequest) -> TextResponse:
         repo_root = _resolve_repo(body.repo_path)
-        text = await _run_sync(_read_sync, repo_root, body.file_path)
-        return TextResponse(text=text)
+        tool_text, raw = await _run_sync(_read_file, repo_root, body.file_path)
+        if body.response_format == "content":
+            if raw is None:
+                return TextResponse(text=tool_text, content=None)
+            return TextResponse(text="", content=raw)
+        return TextResponse(text=tool_text, content=None)
 
     @app.post("/write", response_model=TextResponse)
     async def write(body: WriteRequest) -> TextResponse:

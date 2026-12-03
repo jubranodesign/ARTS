@@ -38,6 +38,17 @@ def test_read_success(client):
     assert "hello" in text
 
 
+def test_read_content_format(client):
+    response = client.post(
+        "/read",
+        json={"file_path": "src/foo.py", "response_format": "content"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["content"] == "hello\n"
+    assert body["text"] == ""
+
+
 def test_read_missing(client):
     response = client.post("/read", json={"file_path": "nope.py"})
     assert response.status_code == 200

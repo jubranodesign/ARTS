@@ -3,7 +3,7 @@ import logging
 from langchain_core.messages import AIMessage, SystemMessage
 
 from shared.repo_language import get_reviewer_prompt_template
-from agents.shared.agent_tools import AGENT_TOOLS
+from graph.bound_tools import read_tools
 from shared.config import setup_node_llm
 from shared.logging_rules import SHARED_LOGGING_RULES
 from utils.utils import build_agent_messages
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 def call_reviewer(state, config):
     # 1. הגדרת המודל (לפי ההמלצה: Llama-3.3-70b-versatile לביקורתיות מקסימלית)
-    llm = setup_node_llm(config, AGENT_TOOLS, node_id="reviewer")
+    llm = setup_node_llm(config, read_tools(), node_id="reviewer")
     
     # 2. שליפת נתונים מה-State
     target_file = state.get("target_file")

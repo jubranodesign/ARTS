@@ -2,11 +2,11 @@ from langchain_core.messages import SystemMessage
 import logging
 from langgraph.graph.state import RunnableConfig
 from agents.researcher_agent.prompts import RESEARCHER_SYSTEM_PROMPT
-from agents.researcher_agent.tools import RESEARCHER_TOOLS
+from graph.bound_tools import researcher_tools
 from graph.state import AgentState
 from shared.config import setup_node_llm
 from shared.paths import extract_target_file_path
-from utils.repo_files import read_repo_text
+from shared.files_http import read_file_content_sync
 from utils.messages import TRIM_TOKENS_RESEARCHER, prepare_chat_history
 from utils.state import format_risk_context
 
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 def call_researcher(state: AgentState, config: RunnableConfig):
 
-    llm = setup_node_llm(config, RESEARCHER_TOOLS, node_id="researcher")
+    llm = setup_node_llm(config, researcher_tools(), node_id="researcher")
 
     # 1. שליפת נתונים - אנחנו סומכים על ה-main שהזין HumanMessage
     current_summary = state.get("architecture_summary", "No summary available yet.")
@@ -30,12 +30,7 @@ def call_researcher(state: AgentState, config: RunnableConfig):
     if not target_file_content:
         if target_file:
             repo_path = config["configurable"]["repo_path"]
-            try:
-                target_file_content = read_repo_text(repo_path, target_file)
-            except FileNotFoundError:
-                target_file_content = f"Error: target file not found: {target_file}"
-            except OSError as e:
-                target_file_content = f"Error reading file: {e}"
+            target_file_content = read_file_content_sync(target_file, repo_path=repo_path)
         else:
             target_file_content = "No target file path detected."
 
