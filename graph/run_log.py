@@ -1,4 +1,4 @@
-"""Plain-text log of graph node updates and tool calls (local and HTTP runs)."""
+"""Plain-text log of graph node updates, agent replies, and tool calls."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ from pathlib import Path
 from utils.utils import get_clean_text
 
 _TOOL_TEXT_LIMIT = 3000
+_REPLY_TEXT_LIMIT = 12000
 _SAFE_THREAD = re.compile(r"[^A-Za-z0-9._-]+")
+_REPLY_FIELDS = (
+    ("architecture_summary", "ARCHITECTURE SUMMARY"),
+    ("golden_test_summary", "GOLDEN TEST SUMMARY"),
+    ("test_plan", "TEST PLAN"),
+)
 
 
 def run_log_dir() -> Path:
@@ -43,11 +49,22 @@ def _format_tool_args(args) -> str:
     return "\n".join(lines)
 
 
+def _message_text(msg) -> str:
+    if type(msg).__name__ == "RemoveMessage":
+        return ""
+    return get_clean_text(getattr(msg, "content", "")).strip()
+
+
 def format_node_update(node_name: str, output) -> str:
-    """Text for one stream step: node name plus tool calls or tool results."""
+    """Text for one stream step: node name, agent reply, and tool calls or results."""
     lines = [f"NODE {node_name}"]
     if not isinstance(output, dict):
         return "\n".join(lines)
+    for key, label in _REPLY_FIELDS:
+        text = output.get(key)
+        if isinstance(text, str) and text.strip():
+            lines.append(label)
+            lines.append(_clip(text.strip(), _REPLY_TEXT_LIMIT))
     messages = output.get("messages") or []
     if node_name.endswith("_tools"):
         for msg in messages:
@@ -57,6 +74,10 @@ def format_node_update(node_name: str, output) -> str:
             lines.append(content)
         return "\n".join(lines)
     for msg in messages:
+        text = _message_text(msg)
+        if text:
+            lines.append("AGENT")
+            lines.append(_clip(text, _REPLY_TEXT_LIMIT))
         for tool in getattr(msg, "tool_calls", None) or []:
             name = tool.get("name", "tool")
             lines.append(f"TOOL CALL {name}")
