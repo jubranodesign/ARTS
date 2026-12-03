@@ -87,6 +87,21 @@ def test_health(client):
     assert response.json() == {"status": "ok", "embeddings": 2, "bm25": True}
 
 
+def test_service_token_required_when_set(client, monkeypatch):
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.setenv("REPO_PATH", os.getcwd())
+    open_response = client.post("/search/bm25", json={"query": "create_db"})
+    assert open_response.status_code == 401
+    authed = client.post(
+        "/search/bm25",
+        json={"query": "create_db"},
+        headers={"Authorization": "Bearer local-secret"},
+    )
+    assert authed.status_code == 200
+    health = client.get("/health")
+    assert health.status_code == 200
+
+
 def test_search_bm25_skips_target_file(client, vdb):
     vdb.bm25_results = [
         _Doc("def target():\n    pass", {"relative_path": "pkg\\target.py"}),

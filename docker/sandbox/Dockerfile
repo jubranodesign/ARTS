@@ -15,6 +15,7 @@ COPY shared/repo_cli.py shared/repo_cli.py
 COPY shared/paths.py shared/paths.py
 COPY shared/repo_language.py shared/repo_language.py
 COPY shared/run_policy.py shared/run_policy.py
+COPY shared/service_token.py shared/service_token.py
 COPY utils/__init__.py utils/__init__.py
 COPY utils/testing.py utils/testing.py
 COPY utils/runner_loader.py utils/runner_loader.py

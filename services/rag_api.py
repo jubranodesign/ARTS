@@ -27,6 +27,7 @@ from shared.logging_config import configure_logging
 from shared.paths import normalize_relative_path
 from shared.rag_config import rag_listen_host, rag_listen_port
 from shared.repo_cli import service_repo_root
+from shared.service_token import ServiceTokenMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,7 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
         yield
 
     app = FastAPI(title="ARTS RAG", lifespan=lifespan)
+    app.add_middleware(ServiceTokenMiddleware)
 
     @app.get("/health", response_model=HealthResponse)
     async def health(request: Request) -> HealthResponse:

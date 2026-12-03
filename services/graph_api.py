@@ -20,6 +20,7 @@ from shared.graph_config import GRAPH_CONFIG_OVERRIDE_KEYS
 from shared.graph_service_config import graph_listen_host, graph_listen_port
 from shared.logging_config import configure_logging
 from shared.repo_cli import service_repo_root
+from shared.service_token import ServiceTokenMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
         yield
 
     app = FastAPI(title="ARTS Graph", lifespan=lifespan)
+    app.add_middleware(ServiceTokenMiddleware)
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

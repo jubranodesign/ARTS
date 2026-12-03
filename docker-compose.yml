@@ -17,6 +17,7 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-groq}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     volumes:
       - ${REPO_PATH:-.}:/workspace/repo:ro
     ports:
@@ -33,6 +34,7 @@ services:
       MCP_RAG_HOST: 0.0.0.0
       MCP_RAG_PORT: 8003
       RAG_BASE_URL: http://rag:8002
+      ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     ports:
       - "8003:8003"
 
@@ -47,6 +49,7 @@ services:
       FILES_HOST: 0.0.0.0
       FILES_PORT: 8004
       REPO_PATH: /workspace/repo
+      ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     volumes:
       - ${REPO_PATH:-.}:/workspace/repo
     ports:
@@ -63,6 +66,7 @@ services:
       MCP_FILES_HOST: 0.0.0.0
       MCP_FILES_PORT: 8005
       FILES_BASE_URL: http://files:8004
+      ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     ports:
       - "8005:8005"
 
@@ -99,6 +103,7 @@ services:
       MODEL_PROVIDER: ${MODEL_PROVIDER:-groq}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     volumes:
       - ${REPO_PATH:-.}:/workspace/repo
       - ./runs:/app/runs
@@ -116,6 +121,7 @@ services:
       SANDBOX_HOST: 0.0.0.0
       SANDBOX_PORT: 8006
       REPO_PATH: /workspace/repo
+      ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     volumes:
       - ${REPO_PATH:-.}:/workspace/repo
     ports:

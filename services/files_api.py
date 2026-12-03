@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from shared.files_config import files_listen_host, files_listen_port
 from shared.logging_config import configure_logging
 from shared.repo_cli import service_repo_root
+from shared.service_token import ServiceTokenMiddleware
 from utils.patch import apply_search_replace_patch
 from utils.repo_files import read_repo_text, resolve_repo_file, write_repo_text
 
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
         yield
 
     app = FastAPI(title="ARTS Files", lifespan=lifespan)
+    app.add_middleware(ServiceTokenMiddleware)
 
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:

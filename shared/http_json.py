@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import httpx
 
+from shared.service_token import service_auth_headers
+
 
 def _http_error_message(label: str, path: str, base: str, exc: httpx.HTTPError) -> str:
     if isinstance(exc, httpx.HTTPStatusError):
@@ -28,7 +30,9 @@ async def post_json_async(
     url = f"{root}{path}"
     try:
         async with httpx.AsyncClient() as client:
-            response = await client.post(url, json=payload, timeout=timeout)
+            response = await client.post(
+                url, json=payload, timeout=timeout, headers=service_auth_headers()
+            )
             response.raise_for_status()
             body = response.json()
     except httpx.HTTPError as exc:
@@ -51,7 +55,9 @@ def post_json_sync(
     url = f"{root}{path}"
     try:
         with httpx.Client() as client:
-            response = client.post(url, json=payload, timeout=timeout)
+            response = client.post(
+                url, json=payload, timeout=timeout, headers=service_auth_headers()
+            )
             response.raise_for_status()
             body = response.json()
     except httpx.HTTPError as exc:
@@ -73,7 +79,9 @@ def get_json_sync(
     url = f"{root}{path}"
     try:
         with httpx.Client() as client:
-            response = client.get(url, timeout=timeout)
+            response = client.get(
+                url, timeout=timeout, headers=service_auth_headers()
+            )
             response.raise_for_status()
             body = response.json()
     except httpx.HTTPError as exc:

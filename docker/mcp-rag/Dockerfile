@@ -13,6 +13,7 @@ COPY shared/http_json.py shared/http_json.py
 COPY shared/mcp_rag_config.py shared/mcp_rag_config.py
 COPY shared/rag_config.py shared/rag_config.py
 COPY shared/rag_http.py shared/rag_http.py
+COPY shared/service_token.py shared/service_token.py
 
 ENV PYTHONUNBUFFERED=1 \
     MCP_RAG_HOST=0.0.0.0 \

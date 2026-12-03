@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from shared.mcp_rag_config import mcp_rag_listen_host, mcp_rag_listen_port
 from shared.rag_http import post_rag_tool_text
+from shared.service_token import run_mcp_sse
 
 mcp = FastMCP("arts-rag", host=mcp_rag_listen_host(), port=mcp_rag_listen_port())
 
@@ -62,7 +63,7 @@ async def search_source_code_semantic(query: str) -> str:
 
 
 def main() -> None:
-    mcp.run(transport="sse")
+    run_mcp_sse(mcp)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ from shared.paths import get_safe_full_path, get_source_service_dir
 from shared.repo_language import is_python_pipeline
 from shared.repo_cli import service_repo_root
 from shared.sandbox_config import sandbox_listen_host, sandbox_listen_port
+from shared.service_token import ServiceTokenMiddleware
 from utils.testing import run_tests
 
 logger = logging.getLogger(__name__)
@@ -143,6 +144,7 @@ def create_app() -> FastAPI:
         yield
 
     app = FastAPI(title="ARTS Sandbox", lifespan=lifespan)
+    app.add_middleware(ServiceTokenMiddleware)
 
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:

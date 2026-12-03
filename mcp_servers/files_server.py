@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from shared.files_http import post_files_tool_text
 from shared.mcp_files_config import mcp_files_listen_host, mcp_files_listen_port
+from shared.service_token import run_mcp_sse
 
 mcp = FastMCP("arts-files", host=mcp_files_listen_host(), port=mcp_files_listen_port())
 
@@ -34,7 +35,7 @@ async def patch_test_code(file_path: str, patch_content: str) -> str:
 
 
 def main() -> None:
-    mcp.run(transport="sse")
+    run_mcp_sse(mcp)
 
 
 if __name__ == "__main__":
