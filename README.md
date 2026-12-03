@@ -13,7 +13,7 @@
 
 [![Full demo on YouTube](https://img.youtube.com/vi/hKFgm7mVf7I/hqdefault.jpg)](https://www.youtube.com/watch?v=hKFgm7mVf7I)
 
-This is a **research / course-style** project, not a hosted SaaS. Expect local CLI, Rich streaming output, and Chroma + SQLite on disk.
+This is a **research / course-style** project, not a hosted SaaS. Expect a local CLI, Rich streaming output, and Postgres (pgvector embeddings, a BM25 table, and LangGraph checkpoints).
 
 **Demo scope:** The LinkedIn/YouTube walkthroughs use the default agent task  
 `Write unit tests for the file analysis_service/analysis.py`  
@@ -25,7 +25,7 @@ This is a **research / course-style** project, not a hosted SaaS. Expect local C
 
 **ARTS is a reference / self-hosted pipeline** for teams or learners who want:
 
-- **Bring-your-own-repo** ingestion with **hybrid retrieval** (Chroma + BM25) over *your* codebase and golden seeds
+- **Bring-your-own-repo** ingestion with **hybrid retrieval** (Postgres pgvector + BM25) over *your* codebase and golden seeds
 - A **fixed LangGraph workflow** (research → plan → write → pytest → bounded repair) that is **auditable** via checkpoints and explicit routing
 - **LLM-agnostic** runs (swap `MODEL_PROVIDER`) and optional **on-prem** models — no dependency on a single vendor IDE
 - An **ML risk gate** before expensive agent steps on large trees (see [Risk gate](#risk-gate))
@@ -36,7 +36,7 @@ Future directions (community / ideas): [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Bring your own repo (no bundled dataset)
 
-This project **does not ship a target codebase, golden test seeds, or pre-built vector index**. Each user points **`REPO_PATH`** at **their own** repository (any Python project you want tests for), adds **golden pytest examples** under `seed_data/` (see below), runs **ingestion locally**, then runs the agent. Generated tests and pytest run **inside that repo**; Chroma data lives under `./data/vector_store` on your machine (gitignored).
+This project **does not ship a target codebase, golden test seeds, or pre-built vector index**. Each user points **`REPO_PATH`** at **their own** repository (any Python project you want tests for), adds **golden pytest examples** under `seed_data/` (see below), runs **ingestion**, then runs the agent. Generated tests are written **inside that repo**. Embeddings and the BM25 corpus live in Postgres (`DATABASE_URL`), not in the git tree.
 
 **Ingest is required** before meaningful researcher retrieval — see step 3 below. `main.py` and `run_local.py` warn if the vector store is empty when you start an agent-only run.
 
@@ -48,26 +48,26 @@ ARTS does **not** fuse BM25 and vectors into a single ranked list. **Ingest** bu
 
 | Tool | Index | Use for |
 |------|--------|---------|
-| `search_dependencies_bm25` | `data/bm25_index.pkl` (raw source text) | Exact dependency / `def` / `class` implementations |
-| `search_source_code_semantic` | Chroma (LLM summaries on source) | Conceptual “what does this logic do?” in production code |
-| `search_golden_tests_semantic` | Chroma (seed / test chunks, `is_test=True`) | How **your** repo mocks, fixtures, and patterns |
+| `search_dependencies_bm25` | Postgres `bm25_chunks` (raw source text) | Exact dependency / `def` / `class` implementations |
+| `search_source_code_semantic` | pgvector (LLM summaries on source) | Conceptual “what does this logic do?” in production code |
+| `search_golden_tests_semantic` | pgvector (seed / test chunks, `is_test=True`) | How **your** repo mocks, fixtures, and patterns |
 
 ```mermaid
 flowchart LR
   subgraph ingest [Ingest --both]
     Code[Source + seed chunks]
     Code --> Sum[LLM summary]
-    Sum --> Chroma[(Chroma)]
-    Code --> BM25[(bm25_index.pkl)]
+    Sum --> PG[(Postgres pgvector)]
+    Code --> BM25[(bm25_chunks)]
   end
-  subgraph tools [Researcher tools]
+  subgraph tools [Researcher tools via MCP]
     T1[search_dependencies_bm25]
     T2[search_source_code_semantic]
     T3[search_golden_tests_semantic]
   end
   BM25 --> T1
-  Chroma --> T2
-  Chroma --> T3
+  PG --> T2
+  PG --> T3
 ```
 
 Semantic hits return **description + `metadata.source_code`** (`VectorDBService.search_code`). Details, LangGraph flow, and production notes: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
@@ -96,7 +96,7 @@ Edit `.env`:
 
 - Copy from [`.env.example`](.env.example) any keys you are missing (merge; do not wipe existing secrets).
 - Set **`REPO_PATH`** to the repository you want to test (required).
-- Install **target repo libraries** in this environment (e.g. `pip install -r "%REPO_PATH%/requirements.txt"`) — see [docs/TARGET_REPO.md](docs/TARGET_REPO.md).
+- Install **ARTS** (`pip install -e .`) to run the host CLI. Target-repo imports are resolved in the **sandbox** container, not in that venv — see [docs/TARGET_REPO.md](docs/TARGET_REPO.md).
 - Set **`MODEL_PROVIDER`** (default `mistral`) and the matching API key (e.g. `MISTRAL_API_KEY`).
 - **`REPO_LANGUAGE`** defaults to **`python`**. Ingest and the agent graph (paths, prompts) follow langchain **`Language`** ids (see `shared/repo_language.py`). **Python** uses built-in **pytest**; other languages require **`ARTS_TEST_RUNNER`** or `<REPO_PATH>/.arts/runner.py` — see [BYOR test runner](#byor-test-runner).
 - Optionally set **`USER_TASK`** or pass `--task` (default matches the [demo task](#demo); see [Agent task](#agent-task-user_task)).
@@ -123,31 +123,40 @@ REPO_PATH/
 
 Default seed path: `<REPO_PATH>/seed_data` (`shared/paths.get_repo_seed_path`). Override with **`REPO_SEED_PATH`** in `.env`.
 
-### 3. Ingest vector store (**required** — first time or after repo changes)
+### 3. Ingest (**required** — first time or after repo changes)
 
-Index **your** repo into the local vector store (not included in git):
+Start Postgres, then index **your** repo. **`--both`** ingests **seed/golden tests first**, then full **source** (pgvector, and BM25 on source only).
+
+Host script (writes Postgres directly; `--repo-path` is for this CLI only):
 
 ```bash
+docker compose up -d postgres
 python ingest.py --repo-path "%REPO_PATH%" --both
 ```
 
-**`--both`** ingests **seed/golden tests first**, then full **source** (Chroma + BM25 on source).
+Or call the RAG service. Do **not** send `repo_path` in the JSON body; the service uses its own `REPO_PATH` (in Compose, the mount at `/workspace/repo`):
 
-Or use `run_local.py` with `RUN = "both"` and `INGEST_MODE = "both"` (ingest + agent in one go).
+```bash
+docker compose up -d --build postgres rag
+curl -X POST http://127.0.0.1:8002/ingest -H "Content-Type: application/json" -d "{\"mode\":\"both\"}"
+```
 
-Skip this only if you already ingested the same `REPO_PATH` and still have `./data/vector_store` populated.
+`run_local.py` with `RUN = "both"` posts that same `/ingest` and then runs the agent. `POST /ingest` stays synchronous: it returns `200` only after seed and source have been saved.
 
 How summaries, raw code, and BM25 relate: [Ingestion & retrieval storage](#ingestion--retrieval-storage).
 
 ### 4. Run the agent
 
-**CLI:**
+The graph loads search and file tools from MCP and runs pytest through the sandbox service. Those processes must be up (Postgres, RAG, MCP RAG, Files, MCP Files, Sandbox):
 
 ```bash
+docker compose up -d --build
 python main.py --repo-path "%REPO_PATH%"
 # default demo task (override with --task):
 # --task "Write unit tests for the file analysis_service/analysis.py"
 ```
+
+`main.py` runs the graph in-process and still passes the host `REPO_PATH` into the graph. HTTP calls to RAG, Files, Sandbox, and Graph do **not** send `repo_path`. Set `USE_GRAPH_HTTP=1` to post `POST /runs` on the graph container instead.
 
 **Local dev (edit flags in file):**
 
@@ -166,27 +175,30 @@ Set `LOG_LEVEL=DEBUG` in `.env` for detailed logs from `wait_for_task`, writer, 
 
 Ingestion uses a **dual-index** design: the same source chunks are stored differently for semantic vs keyword retrieval.
 
-### Chroma (`data/vector_store/`)
+### pgvector (Postgres)
 
 - Source and seed files are split into chunks, then **enriched with an LLM summary** using **language-agnostic ingest prompts** (`shared/ingestion_prompts.py`, wired via `shared/repo_language.py`).
 - Chunk splitting and **file scanning** use **`REPO_LANGUAGE`** and matching suffixes via `get_ingest_allowed_extensions()` (**seed and source** share code extensions; source may also include `.md`).
-- **Embeddings** are computed on **`page_content`** (the summary), not on raw syntax.
+- **Embeddings** are computed on **`page_content`** (the summary), not on raw syntax, and stored with LangChain **PGVector**.
+- One `save_documents` call commits the whole batch. `mode=both` therefore commits seed, then source.
 - The **original chunk** is kept in **`metadata["source_code"]`** and is returned with semantic search (`VectorDBService.search_code`).
 
-### BM25 (`data/bm25_index.pkl`)
+### BM25 (`bm25_chunks`)
 
 - Built only when ingesting **production source** (not seed-only runs).
-- Indexes **raw source text** from each chunk (`utils/retrieval.prepare_bm25_documents`), excluding test/seed files. BM25 tokenization follows **`REPO_LANGUAGE`** via `get_bm25_preprocess_func()` in `shared/repo_language.py`: **Python** splitter id → `python_code_tokenizer`; other known languages → `generic_code_tokenizer`.
-- Loaded by the researcher tool **`search_dependencies_bm25`** for dependency / symbol lookup.
+- Indexes **raw source text** from each chunk (`utils/retrieval.prepare_bm25_documents`), excluding test/seed files. The replace is one Postgres transaction (`DELETE` then `INSERT`, commit when the block finishes).
+- Tokenization follows **`REPO_LANGUAGE`** via `get_bm25_preprocess_func()` in `shared/repo_language.py`: **Python** splitter id → `python_code_tokenizer`; other known languages → `generic_code_tokenizer`.
+- The Python tokenizer adds a `def_name` / `class_name` token only beside a real `def` or `class`. `POST /search/bm25` wraps a bare symbol as `def <name>` before ranking, so a definition outranks a call site. The route returns the first of the top 3 hits that is not the target file.
+- The researcher reaches this through MCP `search_dependencies_bm25` → RAG HTTP.
 
 ### Researcher vs offline eval
 
-| Consumer | Semantic (Chroma) | Keyword (BM25 / raw code) |
-|----------|-------------------|---------------------------|
-| Live agent (`agents/researcher_agent/tools.py`) | Yes | Yes (BM25) |
+| Consumer | Semantic (pgvector) | Keyword (BM25 / raw code) |
+|----------|---------------------|---------------------------|
+| Live agent (MCP → RAG HTTP) | Yes | Yes (BM25) |
 | `python evaluation.py retrieval` | Yes | **No** — metrics match keywords against **`page_content` only** |
 
-After changing `REPO_PATH` or target code, re-run `python ingest.py --repo-path ... --both` so Chroma and BM25 stay in sync.
+After changing `REPO_PATH` or target code, re-run ingest so pgvector and BM25 stay in sync.
 
 ### Agent task (`USER_TASK`)
 
@@ -227,6 +239,8 @@ Use paths **relative to `REPO_PATH`**. Offline eval datasets under `evaluation/`
 | `MAX_TEST_ATTEMPTS` | `3` | Test failure → writer repair loops |
 | `LOG_LEVEL` | `INFO` | Python logging (`DEBUG` for dev) |
 | `USER_TASK` | `Write unit tests for the file analysis_service/analysis.py` | Demo default; override for your file |
+| `DATABASE_URL` | `postgresql://arts:arts@localhost:5433/arts` | pgvector, BM25, and LangGraph checkpoints |
+| `ARTS_SERVICE_TOKEN` | empty | Optional bearer for RAG, Files, Sandbox, MCP, and Graph HTTP. Empty skips checks |
 
 ### LangGraph `configurable` (per run)
 
@@ -234,12 +248,12 @@ Built by `shared/graph_config.build_langgraph_run_config`. **Not** the same as `
 
 | Key | Required | Set via | Used by |
 |-----|----------|---------|---------|
-| `thread_id` | yes | default / `GRAPH_CONFIG` | SQLite checkpointer |
+| `thread_id` | yes | default / `GRAPH_CONFIG` | Postgres checkpointer |
 | `model_provider` | yes | `MODEL_PROVIDER` env / `GRAPH_CONFIG` | default for all LLM nodes |
 | `model_providers` | no | `GRAPH_CONFIG` only | per-node map, e.g. `{"writer": "mistral", "researcher": "groq"}` |
-| `repo_path` | yes | `run_*` args (`REPO_PATH`) | wait_for_task, tools, writer, executor |
-| `vdb` | yes | `run_*` args | researcher tools, save_test |
-| `processor` | yes | `run_*` args | save_test |
+| `repo_path` | yes | graph runner from `REPO_PATH` | in-process graph only |
+
+HTTP clients do not send `repo_path`. Each service reads its own `REPO_PATH`. `vdb` and `processor` are not graph configurable keys.
 
 **`GRAPH_CONFIG` / `configurable=`** may override: `thread_id`, `model_provider`, `model_providers`. Unknown keys raise `ValueError`.
 
@@ -251,7 +265,7 @@ Example: `GRAPH_CONFIG = {"model_provider": "groq", "model_providers": {"writer"
 
 Single source for merge/validation: `shared/graph_config.py`. Defaults for provider/thread: `shared/run_policy.py` + `DEFAULT_THREAD_ID` in graph_config.
 
-**Vector DB:** `run_test_system_stream`, `run_agent_only`, `run_ingest_only`, and `run_pipeline` require a **`VectorDBService` instance** (no hidden `VectorDBService()` inside). Entry points create it once — e.g. `main.py` CLI and `run_local.py` call `create_vector_db()` from `main`, and `ingest.py` CLI constructs `VectorDBService()` before ingestion. Pass the same instance through `run_pipeline` for ingest + agent.
+**Vector DB:** the graph does not hold a `VectorDBService`. Search goes MCP → RAG HTTP. `run_ingest_only` posts `POST /ingest`. The `ingest.py` CLI and offline eval construct `VectorDBService()` against `DATABASE_URL`.
 
 ## Risk gate
 
@@ -295,7 +309,7 @@ The compiled graph uses `interrupt_before=["wait_for_task"]` for LangGraph Studi
 
 ### Ingestion required
 
-Semantic/BM25 tools expect a populated Chroma store under `data/vector_store` and (for source ingest) `data/bm25_index.pkl`. Run **`ingest.py --both`** (or `RUN=both` in `run_local.py`) before expecting useful researcher retrieval. See [Ingestion & retrieval storage](#ingestion--retrieval-storage).
+Semantic and BM25 tools expect rows in Postgres (pgvector collection plus `bm25_chunks` after a source ingest). Run **`ingest.py --both`**, **`POST /ingest`**, or `RUN=both` in `run_local.py` before expecting useful researcher retrieval. See [Ingestion & retrieval storage](#ingestion--retrieval-storage).
 
 ### ML model at import
 
@@ -303,7 +317,7 @@ Semantic/BM25 tools expect a populated Chroma store under `data/vector_store` an
 
 ### Writes and test execution under `REPO_PATH`
 
-The writer uses tools to **read and write files under `REPO_PATH`**, typically under `tests/…`. The executor runs tests via **pytest** (Python default) or your **BYOR runner** with `cwd=REPO_PATH`. Install target-repo dependencies in the same environment ([docs/TARGET_REPO.md](docs/TARGET_REPO.md)). Use a disposable clone or branch.
+The writer uses MCP file tools to **read and write files under the Files service `REPO_PATH`**, typically under `tests/…`. The executor posts the test to **Sandbox HTTP** (`SANDBOX_BASE_URL`), which runs pytest or your **BYOR runner** in that service. Use a disposable clone or branch. See [docs/TARGET_REPO.md](docs/TARGET_REPO.md) and [docs/SANDBOX.md](docs/SANDBOX.md).
 
 ### Checkpoints (Postgres)
 
@@ -316,11 +330,15 @@ Runs persist LangGraph state in Postgres (`DATABASE_URL`), same database as the 
 | `docs/QUICKSTART.md` | Condensed setup |
 | `docs/ARCHITECTURE.md` | LangGraph flow, hybrid retrieval, multi-vector ingest |
 | `docs/TARGET_REPO.md` | BYOR dependencies, seeds, local vs isolated runtime |
-| `docs/ROADMAP.md` | Future ideas (not implemented): security plugin, sandbox executor, eval |
+| `docs/ROADMAP.md` | Future ideas (not implemented): security plugin, per-job clone teardown, eval alignment |
+| `docs/RAG.md` | RAG HTTP (ingest and search) |
+| `docs/MCP.md` | Researcher tools over MCP SSE |
+| `docs/FILES.md` | Read / write / patch over Files HTTP and MCP |
+| `docs/SANDBOX.md` | Pytest HTTP used by the executor |
 | `main.py` | CLI + streaming UX |
 | `run_local.py` | Dev entry (`RUN=ingest\|agent\|both`) |
-| `ingest.py` | Chroma + BM25 ingestion |
-| `graph/builder.py` | LangGraph definition |
+| `ingest.py` | Host ingest into Postgres (pgvector + BM25) |
+| `graph/builder.py` | LangGraph definition; loads MCP tools |
 | `graph/routes.py` | Risk gate, repair loop |
 | `agents/` | Researcher, designer, writer, executor nodes |
 | `evaluation/` | Offline RAG/metrics (not imported by the live graph) |
@@ -328,7 +346,7 @@ Runs persist LangGraph state in Postgres (`DATABASE_URL`), same database as the 
 ## Development notes
 
 - Entry points call `configure_logging()` after `load_dotenv()`. `build_app()` does **not** change log level, so `LOG_LEVEL=DEBUG` stays active for the whole run.
-- Do not commit `.env` or `data/vector_store/` (see `.gitignore`).
+- Do not commit `.env` (see `.gitignore`). Index data lives in the Postgres volume, not in the repo.
 
 For deeper evaluation workflows, see below. **Ground truth** for Ragas lives in evaluation datasets, not in `main.py` or `GRAPH_CONFIG`.
 
@@ -338,9 +356,9 @@ Evaluations are **separate from the agent graph**. They help you check retrieval
 
 1. Set `REPO_PATH` and run ingest (datasets in `evaluation/retrieval/datasets.py` target scraper-style queries — edit them for your codebase).
 
-**Retrieval eval vs live retrieval:** `python evaluation.py retrieval` only queries **Chroma** (semantic search on LLM **summaries** in `page_content`). It does **not** use the BM25 index or match against raw code in `metadata["source_code"]`. The bundled dataset uses literal code-style keywords — for your repo, prefer phrases that appear in summaries, or extend `evaluation/retrieval/metrics.py` to check `source_code` as well. See [Ingestion & retrieval storage](#ingestion--retrieval-storage).
+**Retrieval eval vs live retrieval:** `python evaluation.py retrieval` only queries **pgvector** (semantic search on LLM **summaries** in `page_content`). It does **not** use the BM25 index or match against raw code in `metadata["source_code"]`. The bundled dataset uses literal code-style keywords — for your repo, prefer phrases that appear in summaries, or extend `evaluation/retrieval/metrics.py` to check `source_code` as well. See [Ingestion & retrieval storage](#ingestion--retrieval-storage).
 
-2. **Retrieval** (Chroma-only metrics):
+2. **Retrieval** (pgvector summary metrics):
 
 ```bash
 python evaluation.py retrieval

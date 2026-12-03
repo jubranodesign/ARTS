@@ -18,9 +18,9 @@ Thank you for considering a contribution to **ARTS** (*Agentic Repo Test System*
 Optional:
 
 - RAG eval: `pip install -e ".[eval]"` then `python evaluation.py rag` or `run_eval_local.py`
-- Retrieval eval: `python evaluation.py retrieval` (needs ingest first; **Chroma summaries only** — not BM25. Low scores with code-literal keywords are often expected until you tune `evaluation/retrieval/datasets.py` or metrics — see README § Offline evaluation)
+- Retrieval eval: `python evaluation.py retrieval` (needs ingest first; **pgvector summaries only** — not BM25. Low scores with code-literal keywords are often expected until you tune `evaluation/retrieval/datasets.py` or metrics — see README § Offline evaluation)
 
-Do **not** commit `.env`, `data/vector_store/`, or checkpoint SQLite files.
+Do **not** commit `.env`. Postgres data stays in the Compose volume.
 
 ## Pull request workflow
 

@@ -3,11 +3,10 @@
 Async MCP server (`mcp_servers/files_server.py`) proxies the same file tools as the LangGraph agents to **Files HTTP** (`FILES_BASE_URL`). Transport: **SSE** on `MCP_FILES_HOST`/`MCP_FILES_PORT` (default `8005`).
 
 ```
-Target (future): LangGraph → MCP (SSE) → Files HTTP → REPO_PATH
-Today:           LangGraph → read_local_file / write_local_file in-process; MCP+Files for testing/deploy
+LangGraph → MCP Files (SSE) → Files HTTP → REPO_PATH
 ```
 
-The graph does **not** call MCP yet. A follow-up branch will add an MCP client + async tools. **Auth** is a later branch.
+`graph/builder.py` loads read/write/patch from this server. Do not send `repo_path` in HTTP bodies; Files uses its own `REPO_PATH`. When `ARTS_SERVICE_TOKEN` is set, MCP and Files require the same bearer (except `GET /health`).
 
 ## Tool ↔ route mapping
 
@@ -17,7 +16,7 @@ The graph does **not** call MCP yet. A follow-up branch will add an MCP client +
 | `write_local_file` | `POST /write` | `write_local_file` |
 | `patch_test_code` | `POST /patch` | `patch_test_code` |
 
-Response field for agents/Inspector: **`text`** (same strings as in-process tools).
+Response field for agents and Inspector: **`text`**.
 
 ## Run locally (without Docker)
 
@@ -51,7 +50,8 @@ Env templates: `docker/files.env.example`, `docker/mcp-files.env.example`
 | `FILES_HOST` / `FILES_PORT` | Files API | Default `8004` |
 | `FILES_BASE_URL` | MCP files server | Host `http://127.0.0.1:8004`; compose `http://files:8004` |
 | `MCP_FILES_HOST` / `MCP_FILES_PORT` | MCP files | Default `8005` |
-| `MCP_FILES_BASE_URL` | future graph client | Base URL; client adds `/sse` |
+| `MCP_FILES_BASE_URL` | graph client | Base URL; client adds `/sse` |
+| `ARTS_SERVICE_TOKEN` | MCP Files and Files | Same secret. Empty skips checks |
 
 ## Images
 

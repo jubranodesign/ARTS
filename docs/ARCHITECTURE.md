@@ -6,9 +6,9 @@ High-level design for the **Agentic Repo Test System**. For setup, see [README](
 
 ARTS runs on your machine against **`REPO_PATH`** (bring your own repo). Typical flow:
 
-1. **Ingest** (`ingest.py --both`) — index golden seeds + source into Chroma; build BM25 on source.
-2. **Configure** — `.env`: `REPO_PATH`, API keys, optional `USER_TASK`; install **target repo** Python packages.
-3. **Agent** (`main.py` / `run_local.py`) — LangGraph stream: risk gate → research → design → write → pytest → optional repair loop.
+1. **Ingest** (`ingest.py --both` or `POST /ingest`) — index golden seeds + source into Postgres pgvector; build BM25 on source in `bm25_chunks`.
+2. **Configure** — `.env`: `REPO_PATH`, `DATABASE_URL`, API keys, optional `USER_TASK`. Start Postgres, RAG, MCP, Files, and Sandbox before an agent run.
+3. **Agent** (`main.py` / `run_local.py`) — LangGraph stream: risk gate → research (MCP) → design → write (MCP files) → sandbox pytest → optional repair loop.
 
 ```mermaid
 flowchart TD
@@ -60,7 +60,7 @@ On pytest failure:
 3. The writer may **`write_local_file`** (full file) or **`patch_test_code`** (SEARCH/REPLACE blocks via `utils/patch.py`) — repair prompts favor **surgical patches**.
 4. If max attempts is reached, the graph **stops** (no further writer loop).
 
-**Checkpoints** live in Postgres (`DATABASE_URL`, LangGraph tables created by `PostgresSaver.setup()`). They record graph state for **resume and inspection** (`get_state_history` in `main.py`). There is **no automatic rollback** to a prior checkpoint or git state when repairs fail; use version control on `REPO_PATH` for file-level recovery.
+**Checkpoints** live in Postgres (`DATABASE_URL`, LangGraph tables created by `AsyncPostgresSaver.setup()`). They record graph state for **resume and inspection** (`get_state_history` in `main.py`). There is **no automatic rollback** to a prior checkpoint or git state when repairs fail; use version control on `REPO_PATH` for file-level recovery.
 
 ---
 
@@ -72,42 +72,42 @@ On pytest failure:
 
 | Store | Built from | Used for |
 |-------|------------|----------|
-| **Chroma** (`data/vector_store/`) | LLM **summaries** embedded in `page_content`; raw chunk in `metadata.source_code` | Semantic search (source + seeds) |
-| **BM25** (`data/bm25_index.pkl`) | **Raw** source code chunks (non-test files) | Keyword / symbol-style dependency lookup |
+| **pgvector** (LangChain PGVector collection) | LLM **summaries** embedded in `page_content`; raw chunk in `metadata.source_code` | Semantic search (source + seeds) |
+| **BM25** (Postgres `bm25_chunks`) | **Raw** source code chunks (non-test files) | Keyword / symbol-style dependency lookup |
 
-Seed ingest (`--both` first pass) uses test-oriented summaries; source ingest adds production code. See README § [Ingestion & retrieval storage](../README.md#ingestion--retrieval-storage).
+Seed ingest (`--both` first pass) uses test-oriented summaries and commits that batch before source starts. Source ingest adds production code, then replaces the BM25 corpus in one transaction. See README § [Ingestion & retrieval storage](../README.md#ingestion--retrieval-storage).
 
 ```mermaid
 flowchart TB
   subgraph source_ingest [Source ingest]
-    Scan[CodeScanner .py]
+    Scan[CodeScanner]
     Split[CodeProcessor splitter]
     LLM[LLM chunk summary]
     Scan --> Split --> LLM
-    LLM --> ChromaAdd[Chroma add_documents]
+    LLM --> PgAdd[PGVector add_documents]
     Split --> Meta[metadata.source_code]
-    Meta --> ChromaAdd
-    Meta --> BM25Build[BM25Retriever pickle]
+    Meta --> PgAdd
+    Meta --> BM25Build[bm25_chunks replace]
   end
 ```
 
-Implementation: `services/code_processor.py`, `ingest.py`, `utils/retrieval.prepare_bm25_documents`.
+Implementation: `services/code_processor.py`, `ingest.py`, `services/vector_db_service.py`, `utils/retrieval.prepare_bm25_documents`. `POST /ingest` is a synchronous FastAPI route: it holds one worker thread until the save finishes and returns `200` only then. Search routes stay async, so a search during ingest is not queued behind that thread.
 
 ### Runtime: researcher tools
 
-The researcher LLM follows `agents/researcher_agent/prompts.py`:
+The graph loads tools from MCP (`graph/mcp_tools.py`): RAG SSE for search, Files SSE for read/write/patch. The researcher LLM follows `agents/researcher_agent/prompts.py`:
 
-1. **`search_dependencies_bm25`** — Load BM25 index; query with `def` / `class` style strings; skip chunks from the current target file; return **raw code** from the match.
-2. **`search_source_code_semantic`** — Chroma search with `is_test=False`; returns description + source snippets.
-3. **`search_golden_tests_semantic`** — Chroma search with `is_test=True`; golden / seed patterns for the writer and designer.
+1. **`search_dependencies_bm25`** — MCP → `POST /search/bm25`. A bare symbol is wrapped as `def <name>` and ranked as `def_name` / `class_name`. The Python tokenizer emits that token only beside a definition, so a definition outranks a call site. The route skips the target file and returns the first of the top 3 remaining hits (**raw code**). It does not guarantee the hit is the only definition in the repo.
+2. **`search_source_code_semantic`** — MCP → `POST /search/source` (`is_test=False`); returns description + source snippets.
+3. **`search_golden_tests_semantic`** — MCP → `POST /search/golden-tests` (`is_test=True`); golden / seed patterns for the writer and designer.
 
-The agent loops **researcher ↔ researcher_tools** until it finishes tool discovery, then **summarizer** compresses architecture + golden patterns into state for downstream nodes.
+The agent loops **researcher ↔ researcher_tools** until it finishes tool discovery, then **summarizer** compresses architecture + golden patterns into state for downstream nodes. Which symbols get a BM25 call, and how semantic queries are phrased, is the model's choice. The prompt asks for `def` / `class` and for a separate query when the file has both API and database patterns; it does not force every import.
 
 ### Offline eval vs live agent
 
 | | Live researcher | `evaluation.py retrieval` |
 |--|-----------------|---------------------------|
-| Chroma semantic | Yes | Yes |
+| pgvector semantic | Yes | Yes |
 | BM25 | Yes | **No** |
 | Keyword check | N/A | On `page_content` (summaries) only |
 
@@ -120,8 +120,8 @@ The agent loops **researcher ↔ researcher_tools** until it finishes tool disco
 | **designer** | Test plan from research dump + golden examples |
 | **reviewer** | Critique plan; loop until review completes |
 | **writer** | Generate / patch pytest under `REPO_PATH` |
-| **executor** | `run_tests` → pytest with `PYTHONPATH` including repo + service dir |
-| **save_successful_test** | Persist passing test into vector index (optional enrichment) |
+| **executor** | `POST` sandbox `/run` → pytest or BYOR runner |
+| **save_successful_test** | `POST /ingest/test-file` on RAG (one file, after the test passes) |
 
 Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 
@@ -131,19 +131,31 @@ Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 
 | Layer | Examples |
 |-------|----------|
-| `.env` | `REPO_PATH`, `RISK_THRESHOLD`, `MAX_TEST_ATTEMPTS`, `REPO_LANGUAGE`, `USER_TASK` |
-| LangGraph `configurable` | `repo_path`, `vdb`, `processor`, `model_provider`, `thread_id` |
-| Injected at entry | `VectorDBService`, `CodeProcessor` from `main.py` / `run_local.py` |
+| `.env` | `REPO_PATH`, `DATABASE_URL`, `RISK_THRESHOLD`, `MAX_TEST_ATTEMPTS`, `REPO_LANGUAGE`, `USER_TASK`, optional `ARTS_SERVICE_TOKEN` |
+| LangGraph `configurable` | `repo_path`, `model_provider`, `model_providers`, `thread_id` |
+| HTTP services | RAG, Files, Sandbox, and Graph read **their** `REPO_PATH`. Clients do not send `repo_path` |
+
+`ARTS_SERVICE_TOKEN` empty means local Compose does not check auth. When it is set, RAG, Files, Sandbox, Graph, and both MCP servers require `Authorization: Bearer` on every route except `GET /health`.
 
 ---
 
-## Production direction (not implemented)
+## Services and a long ingest
 
-Today ARTS shares **one Python environment** with the target repo’s installed packages. A production-style deployment would separate:
+| Piece | Behavior |
+|-------|----------|
+| `POST /ingest` | Synchronous. One thread until seed (then source, for `both`) is committed. Search stays on the event loop. |
+| `POST /runs` | Async graph run. The HTTP call waits until the agent finishes. A queue (Cloud Tasks) is not wired up. |
+| Search during ingest | Sees the last committed batch. It does not see an uncommitted BM25 replace. After the seed commit and before the source commit, semantic search can see new seed rows beside the previous source rows. |
+| Locks | No application lock. Postgres transactions are the boundary. |
 
-- **Agent base image** — ARTS + LLM clients + ingest tooling.
-- **Per-run sandbox** — clone `REPO_PATH`, `pip install` that repo’s dependencies in an **isolated venv or container**, run pytest with that interpreter, discard or quarantine the environment after the job.
+A periodic Cloud Scheduler call can use the same `POST /ingest` and wait for `200`. That is configuration (timeout, secrets, token), after a second ingest on a long-lived RAG process succeeds. Re-ingest on the same process can still fail with `Collection not found`; restart the RAG process or replace the collection before relying on a schedule.
 
-Document this expectation for operators; local OSS users install both ARTS and target deps manually ([TARGET_REPO](TARGET_REPO.md)).
+---
 
-Community ideas (security plugin, sandbox executor, etc.): [ROADMAP.md](ROADMAP.md).
+## Production direction
+
+The executor already calls **Sandbox HTTP** ([SANDBOX.md](SANDBOX.md)): pytest runs in that container against the mounted `REPO_PATH`, not in the graph process. The container does **not** clone a fresh repo per job or tear the environment down afterward.
+
+Cloud deploy of the current HTTP services is the same env contract (Postgres, `ARTS_SERVICE_TOKEN`, API keys in Secret Manager). See [RAG.md](RAG.md).
+
+Community ideas (security plugin, per-job isolation, eval alignment): [ROADMAP.md](ROADMAP.md).

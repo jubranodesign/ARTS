@@ -40,15 +40,21 @@ Cloud Run: set the same env names via **variables + Secret Manager** (no `.env.r
 
 ## Researcher access
 
-**Today:** the graph uses `VectorDBService` in-process for search (same Postgres as RAG).
+The graph loads MCP tools (`graph/mcp_tools.py`) and does not call `VectorDBService` itself.
 
-**Planned:** researcher tools → [MCP](MCP.md) (SSE) → these HTTP routes:
+```
+LangGraph → MCP RAG (SSE) → RAG HTTP → Postgres
+```
+
+Routes:
 
 - `POST /search/bm25`
 - `POST /search/golden-tests`
 - `POST /search/source`
 
-File tools stay in the graph process.
+`POST /search/bm25` wraps a bare symbol as `def <name>` (`def_name` / `class_name`) before BM25 ranking. File tools use the Files MCP server ([FILES.md](FILES.md)).
+
+When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /health` stays open. Empty token skips the check (local Compose).
 
 ## Env contract
 
@@ -58,8 +64,9 @@ File tools stay in the graph process.
 | `GOOGLE_API_KEY` | yes (search) | `EMBEDDINGS_PROVIDER=gemini` (default) |
 | `RAG_BASE_URL` | no | Clients on the host; default `http://127.0.0.1:8002` |
 | `RAG_HOST` / `RAG_PORT` | no | Server bind; Cloud Run may set `PORT` |
-| `REPO_PATH` | ingest | Container path; compose uses `/workspace/repo` |
+| `REPO_PATH` | ingest | Container path; compose uses `/workspace/repo`. Clients must not send `repo_path` |
 | `MODEL_PROVIDER` + API key | ingest | e.g. `groq` + `GROQ_API_KEY` |
+| `ARTS_SERVICE_TOKEN` | no | Same value on every internal service. Empty skips auth |
 
 Full RAG-only list: `docker/rag.env.example` → copy to `.env.rag` (gitignored).
 
@@ -68,10 +75,11 @@ Full RAG-only list: `docker/rag.env.example` → copy to `.env.rag` (gitignored)
 | Method | Path | Purpose |
 |--------|------|---------|
 | `GET` | `/health` | Embedding count + BM25 present |
-| `POST` | `/search/bm25` | BM25 search |
+| `POST` | `/search/bm25` | BM25 search. Bare names are prefixed as `def` |
 | `POST` | `/search/golden-tests` | Semantic (seed / tests) |
 | `POST` | `/search/source` | Semantic (source) |
-| `POST` | `/ingest` | Body: `mode` (`seed` \| `source` \| `both`). Do not send `repo_path`; use service `REPO_PATH` / compose mount |
+| `POST` | `/ingest` | Synchronous. Body: `mode` (`seed` \| `source` \| `both`). Do not send `repo_path`; use service `REPO_PATH` / compose mount. `200` only after the mode has been saved |
+| `POST` | `/ingest/test-file` | Index one passing test file. Do not send `repo_path` |
 
 **Ingest example (host):**
 

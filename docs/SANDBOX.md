@@ -3,11 +3,10 @@
 `services/sandbox_api.py` runs tests for the repository under test (`REPO_PATH`) through `utils.testing.run_tests`: a BYOR runner (`ARTS_TEST_RUNNER` or `REPO_PATH/.arts/runner.py`) when set, otherwise pytest for Python. It does **not** install ARTS. Optional `install: true` runs `pip install -r requirements.txt`, or `pip install .` when the target repo has only `pyproject.toml`.
 
 ```
-Target (future): LangGraph executor → SANDBOX_BASE_URL
-Today:           executor → utils.testing.run_tests on the host; this service is for Docker / Cloud Run
+LangGraph executor → POST /run on SANDBOX_BASE_URL
 ```
 
-Same env names locally and in the cloud. No cloud SDKs.
+The graph executor already uses this service. Do not send `repo_path`; the sandbox reads its own `REPO_PATH`. When `ARTS_SERVICE_TOKEN` is set, `/run` requires the bearer. `GET /health` stays open.
 
 ## Run
 
@@ -35,6 +34,7 @@ Response: `status` is `passed` or `failed`, plus `logs`.
 |----------|--------|
 | `REPO_PATH` | Target repository. Compose mounts it at `/workspace/repo` |
 | `SANDBOX_HOST` / `SANDBOX_PORT` | Bind. Default `8006`. Cloud Run sets `PORT` |
-| `SANDBOX_BASE_URL` | Future executor client. Host `http://127.0.0.1:8006` |
+| `SANDBOX_BASE_URL` | Graph executor. Host `http://127.0.0.1:8006` |
+| `ARTS_SERVICE_TOKEN` | Optional bearer. Empty skips checks |
 
 Image: `docker/sandbox/Dockerfile` + `requirements-sandbox.txt`.

@@ -10,8 +10,9 @@ See [README](../README.md), [ARCHITECTURE](ARCHITECTURE.md), and [TARGET_REPO](T
 
 | Idea | Notes |
 |------|--------|
-| **Retrieval eval alignment** | Match keywords against `metadata.source_code` or document eval as Chroma-only |
-| **Isolated test executor** | Per-run venv/container: clone `REPO_PATH`, `pip install`, run pytest, tear down |
+| **Retrieval eval alignment** | Live BM25 is separate. `evaluation.py retrieval` still scores pgvector **summaries** (`page_content`) only |
+| **Per-job test isolation** | Sandbox HTTP runs pytest in its container. A fresh clone and teardown per run is not implemented |
+| **Second ingest on one RAG process** | Re-ingest can fail with `Collection not found` until the collection is replaced or the process restarts |
 | **Checkpoint-aware repair** | Optional revert to last passing checkpoint (not in graph today) |
 | **CI smoke** | ingest + agent smoke on a fixture repo |
 | **Multi-language profiles** | Extend `REPO_LANGUAGE` beyond splitter: scanner extensions, prompts, test runner (`ARTS_FULLY_SUPPORTED_LANGUAGES`) |

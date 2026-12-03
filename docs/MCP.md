@@ -3,11 +3,10 @@
 Async MCP server (`mcp_servers/rag_server.py`) proxies researcher search tools to **RAG HTTP** (`RAG_BASE_URL`). Transport: **SSE** on `MCP_RAG_HOST`/`MCP_RAG_PORT` (default `8003`).
 
 ```
-Target (future): LangGraph → MCP RAG (SSE) → RAG → Postgres
-Today:           LangGraph → VectorDBService in-process (sync); MCP+RAG for separate testing/deploy
+LangGraph → MCP RAG (SSE) → RAG HTTP → Postgres
 ```
 
-The graph does **not** call MCP yet. A follow-up branch will use async graph tools + an MCP client. **Auth** is another later branch.
+`graph/builder.py` loads these tools at startup. MCP RAG and RAG must already be running. When `ARTS_SERVICE_TOKEN` is set, the graph sends it on the SSE connection and RAG requires the same bearer (except `GET /health`).
 
 ## Run MCP RAG + RAG (verify without the graph)
 
@@ -34,8 +33,9 @@ docker compose up -d --build
 | Variable | Who | Notes |
 |----------|-----|--------|
 | `MCP_RAG_HOST` / `MCP_RAG_PORT` | MCP RAG server | Default `8003`; compose `0.0.0.0` |
-| `MCP_RAG_BASE_URL` | future graph client | Base URL; client adds `/sse` |
+| `MCP_RAG_BASE_URL` | graph client | Base URL; client adds `/sse` |
 | `RAG_BASE_URL` | MCP RAG server | Host `http://127.0.0.1:8002`; compose `http://rag:8002` |
+| `ARTS_SERVICE_TOKEN` | MCP RAG and RAG | Same secret. Empty skips checks |
 
 Template: `docker/mcp-rag.env.example` (optional `.env.mcp-rag` for compose)
 

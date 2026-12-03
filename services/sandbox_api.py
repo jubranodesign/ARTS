@@ -4,7 +4,7 @@ From the repo root:
 
     python -m services.sandbox_api
 
-Docker: see docs/SANDBOX.md. The graph still calls utils.testing.run_tests in-process.
+Docker: see docs/SANDBOX.md. The graph executor posts to this service (`SANDBOX_BASE_URL`).
 """
 
 from __future__ import annotations

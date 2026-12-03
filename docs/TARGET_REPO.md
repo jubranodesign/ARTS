@@ -16,31 +16,15 @@ ARTS installs **only its own** dependencies (`pip install -e .` in the ARTS clon
 
 ## Python packages for pytest (default)
 
-When `REPO_LANGUAGE=python` and no custom runner is set, the executor runs:
+When `REPO_LANGUAGE=python` and no custom runner is set, the graph executor calls Sandbox HTTP. The sandbox process runs:
 
 ```text
-sys.executable -m pytest <test_file>
+python -m pytest <test_file>
 ```
 
-with `cwd=REPO_PATH` and `PYTHONPATH` extended to include the repo root and the target module’s directory (`agents/executor_agent/call_executor.py`).
+inside the sandbox container, with `cwd` at that service's `REPO_PATH`. The graph sends `install: false`, so this does **not** pip-install the target repo on each run. Packages the generated test imports must already be available in that container (or send `install: true` on `POST /run`, which installs `requirements.txt` or `pip install .`). See [SANDBOX.md](SANDBOX.md).
 
-So **`sys.executable` is the same interpreter you use to run ARTS** (typically your activated venv). Any package your **source code and generated tests import** must be installed **in that environment**.
-
-### Recommended local setup
-
-```bash
-# 1. ARTS venv
-python -m venv .venv
-# activate .venv
-pip install -e .
-
-# 2. Target repo dependencies (adjust path/command to your project)
-pip install -r "%REPO_PATH%/requirements.txt"
-# and/or:
-pip install -e "%REPO_PATH%"
-```
-
-If pytest fails with **`ModuleNotFoundError`**, install the missing package from **the target repo’s** dependency files — not ARTS’s `pyproject.toml`.
+A host-side `python ingest.py` still uses your ARTS venv and `DATABASE_URL`. That venv does not need the target repo's packages unless you run pytest yourself outside the sandbox.
 
 ## Golden seed data
 
@@ -53,9 +37,9 @@ See README § Golden seed data.
 
 ## Isolation and safety
 
-- **Today:** No container sandbox — pytest runs on your machine with your user permissions.
-- **Writes:** The writer can create or modify files under `REPO_PATH` (usually `tests/`). Use a **clone or branch**, not production.
-- **Future / production:** A isolated job would clone the repo, install deps in a **dedicated venv or container**, run pytest there, then tear down. ARTS does not implement that yet; see [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Pytest:** the graph executor calls Sandbox HTTP. That container runs the tests against its mounted `REPO_PATH`. It does not clone a fresh copy per job. See [SANDBOX.md](SANDBOX.md).
+- **Writes:** the writer, through Files HTTP, can create or modify files under that `REPO_PATH` (usually `tests/`). Use a **clone or branch**, not production.
+- **Not done:** a job that clones the repo, installs deps in a disposable environment, and tears it down. See [ARCHITECTURE.md](ARCHITECTURE.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Checklist before first agent run
 
