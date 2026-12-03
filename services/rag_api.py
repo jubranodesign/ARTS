@@ -153,7 +153,15 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
 
 
 def _bm25_query(query: str) -> str:
-    processed = query.lower().strip()
+    """Normalize a BM25 symbol query.
+
+    A bare name is treated as a function definition (``def name``). An explicit
+    ``def`` or ``class`` prefix is kept. Both forms become ``def_name`` / ``class_name``.
+    """
+    processed = query.strip()
+    if not re.match(r"^(def|class)(\s+|_)", processed, flags=re.IGNORECASE):
+        processed = f"def {processed}"
+    processed = processed.lower()
     return re.sub(r"^(def|class)\s+(\w+)", r"\1_\2", processed)
 
 

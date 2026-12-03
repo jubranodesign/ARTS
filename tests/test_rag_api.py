@@ -104,6 +104,31 @@ def test_search_bm25_skips_target_file(client, vdb):
     assert "def helper()" in body["text"]
 
 
+def test_search_bm25_prefixes_bare_symbol(client, vdb):
+    vdb.bm25_results = [
+        _Doc("def create_db_and_tables():\n    pass", {"relative_path": "common/db.py"}),
+    ]
+    response = client.post(
+        "/search/bm25",
+        json={"query": "create_db_and_tables", "target_file": "scraper_service/scraper.py"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["query"] == "def_create_db_and_tables"
+    assert vdb.last_bm25 == ("def_create_db_and_tables", 3)
+    assert body["hits"][0]["relative_path"] == "common/db.py"
+
+
+def test_search_bm25_keeps_class_prefix(client, vdb):
+    vdb.bm25_results = [
+        _Doc("class UserRepository:\n    pass", {"relative_path": "common/repo.py"}),
+    ]
+    response = client.post("/search/bm25", json={"query": "class UserRepository"})
+    assert response.status_code == 200
+    assert response.json()["query"] == "class_userrepository"
+    assert vdb.last_bm25 == ("class_userrepository", 3)
+
+
 def test_search_bm25_empty_index(client, vdb):
     vdb.bm25_ready = False
     response = client.post("/search/bm25", json={"query": "create_db"})
