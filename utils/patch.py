@@ -5,10 +5,15 @@ logger = logging.getLogger(__name__)
 
 def apply_search_replace_patch(content: str, patch_content: str) -> tuple[str | None, str | None]:
     """
-    Apply SEARCH/REPLACE patch_content to file content.
+    Apply patch_content to file content.
+
+    Accepts SEARCH/REPLACE blocks, or a ``*** Begin Patch`` hunk
+    (lines prefixed with ``-``, ``+``, or a leading space).
 
     Returns (new_content, None) on success, (None, error_message) on failure.
     """
+    if patch_content.lstrip().startswith("*** Begin Patch"):
+        return _apply_begin_patch(content, patch_content)
     if (
         "<<<<<<< SEARCH" not in patch_content
         or "=======" not in patch_content
@@ -72,3 +77,62 @@ def apply_search_replace_patch(content: str, patch_content: str) -> tuple[str | 
             )
 
     return new_content, None
+
+
+def _apply_begin_patch(content: str, patch_content: str) -> tuple[str | None, str | None]:
+    """Apply a ``*** Begin Patch`` hunk. ``-`` lines are the search side, ``+`` lines the replace side."""
+    hunks = _begin_patch_hunks(patch_content)
+    if not hunks:
+        return None, "Error: Begin Patch contained no hunks."
+
+    new_content = content.replace("\r\n", "\n")
+    for search_lines, replace_lines in hunks:
+        search_part = "\n".join(search_lines)
+        replace_part = "\n".join(replace_lines)
+        if search_part == "":
+            return None, "Error: Begin Patch hunk has an empty search block."
+        if search_part not in new_content:
+            return None, (
+                "Error: Begin Patch hunk was not found in the file.\n"
+                f"{search_part}"
+            )
+        new_content = new_content.replace(search_part, replace_part, 1)
+    return new_content, None
+
+
+def _begin_patch_hunks(patch_content: str) -> list[tuple[list[str], list[str]]]:
+    hunks: list[tuple[list[str], list[str]]] = []
+    search: list[str] = []
+    replace: list[str] = []
+    in_hunk = False
+
+    def close_hunk() -> None:
+        nonlocal search, replace, in_hunk
+        if in_hunk:
+            hunks.append((search, replace))
+        search, replace, in_hunk = [], [], False
+
+    for line in patch_content.replace("\r\n", "\n").split("\n"):
+        if line.startswith("@@"):
+            close_hunk()
+            in_hunk = True
+            continue
+        if line.startswith("***"):
+            close_hunk()
+            continue
+        if not in_hunk:
+            continue
+        if line.startswith("+"):
+            replace.append(line[1:].rstrip())
+        elif line.startswith("-"):
+            search.append(line[1:].rstrip())
+        elif line.startswith(" "):
+            text = line[1:].rstrip()
+            search.append(text)
+            replace.append(text)
+        else:
+            text = line.rstrip()
+            search.append(text)
+            replace.append(text)
+    close_hunk()
+    return hunks

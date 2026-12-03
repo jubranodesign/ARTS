@@ -27,7 +27,7 @@ async def write_local_file(file_path: str, content: str) -> str:
 
 @mcp.tool()
 async def patch_test_code(file_path: str, patch_content: str) -> str:
-    """Applies a Search/Replace patch. Use <<<<<<< SEARCH / ======= / >>>>>>> REPLACE blocks."""
+    """Applies a patch. Use <<<<<<< SEARCH / ======= / >>>>>>> REPLACE, or a *** Begin Patch hunk."""
     return await post_files_tool_text(
         "/patch",
         {"file_path": file_path, "patch_content": patch_content},

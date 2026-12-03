@@ -1,6 +1,6 @@
 # Sandbox HTTP (pytest for the target repository)
 
-`services/sandbox_api.py` runs tests for the repository under test (`REPO_PATH`) through `utils.testing.run_tests`: a BYOR runner (`ARTS_TEST_RUNNER` or `REPO_PATH/.arts/runner.py`) when set, otherwise pytest for Python. It does **not** install ARTS. Optional `install: true` runs `pip install -r requirements.txt`, or `pip install .` when the target repo has only `pyproject.toml`.
+`services/sandbox_api.py` runs tests for the repository under test (`REPO_PATH`) through `utils.testing.run_tests`: a BYOR runner (`ARTS_TEST_RUNNER` or `REPO_PATH/.arts/runner.py`) when set, otherwise pytest for Python. It does **not** install ARTS. The graph executor sends `install: true`, which runs `pip install -r requirements.txt`, or `pip install .` when the target repo has only `pyproject.toml`, before pytest.
 
 ```
 LangGraph executor → POST /run on SANDBOX_BASE_URL

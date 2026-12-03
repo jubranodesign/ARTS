@@ -91,3 +91,20 @@ world
     text = response.json()["text"]
     assert "Successfully patched" in text
     assert (repo / "src" / "foo.py").read_text(encoding="utf-8") == "world\n"
+
+
+def test_patch_begin_patch(client, repo):
+    patch = """*** Begin Patch
+*** Update File: src/foo.py
+@@
+-hello
++world
+*** End Patch"""
+    response = client.post(
+        "/patch",
+        json={"file_path": "src/foo.py", "patch_content": patch},
+    )
+    assert response.status_code == 200
+    text = response.json()["text"]
+    assert "Successfully patched" in text
+    assert (repo / "src" / "foo.py").read_text(encoding="utf-8") == "world\n"

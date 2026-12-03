@@ -57,7 +57,7 @@ On pytest failure:
 
 1. **`executor`** captures stdout/stderr and increments **`attempts`**.
 2. If **`attempts < MAX_TEST_ATTEMPTS`**, the graph routes to **`writer`** with logs; **`failure_analyzer`** picks a repair prompt.
-3. The writer may **`write_local_file`** (full file) or **`patch_test_code`** (SEARCH/REPLACE blocks via `utils/patch.py`) — repair prompts favor **surgical patches**.
+3. The writer may **`write_local_file`** (full file) or **`patch_test_code`** (SEARCH/REPLACE blocks, or a `*** Begin Patch` hunk, via `utils/patch.py`) — repair prompts favor **surgical patches**. The executor then runs the test with `install: true`.
 4. If max attempts is reached, the graph **stops** (no further writer loop).
 
 **Checkpoints** live in Postgres (`DATABASE_URL`, LangGraph tables created by `AsyncPostgresSaver.setup()`). They record graph state for **resume and inspection** (`get_state_history` in `main.py`). There is **no automatic rollback** to a prior checkpoint or git state when repairs fail; use version control on `REPO_PATH` for file-level recovery.

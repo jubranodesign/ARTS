@@ -22,7 +22,7 @@ When `REPO_LANGUAGE=python` and no custom runner is set, the graph executor call
 python -m pytest <test_file>
 ```
 
-inside the sandbox container, with `cwd` at that service's `REPO_PATH`. The graph sends `install: false`, so this does **not** pip-install the target repo on each run. Packages the generated test imports must already be available in that container (or send `install: true` on `POST /run`, which installs `requirements.txt` or `pip install .`). See [SANDBOX.md](SANDBOX.md).
+inside the sandbox container, with `cwd` at that service's `REPO_PATH`. The graph sends `install: true`, so each run first installs `requirements.txt`, or runs `pip install .` when the repo has only `pyproject.toml`. See [SANDBOX.md](SANDBOX.md).
 
 A host-side `python ingest.py` still uses your ARTS venv and `DATABASE_URL`. That venv does not need the target repo's packages unless you run pytest yourself outside the sandbox.
 

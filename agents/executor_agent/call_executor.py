@@ -9,6 +9,7 @@ from shared.sandbox_http import post_sandbox_async
 logger = logging.getLogger(__name__)
 
 _RUN_TIMEOUT = 60
+_INSTALL_TIMEOUT = 300
 
 
 async def call_executor(state: AgentState, config: RunnableConfig):
@@ -22,13 +23,22 @@ async def call_executor(state: AgentState, config: RunnableConfig):
         logger.error("No test file path found in state.")
         return {"test_run_status": "failed", "last_run_logs": "No test file path provided."}
 
-    payload: dict = {"test_path": test_file_path, "timeout": _RUN_TIMEOUT, "install": False}
+    payload: dict = {
+        "test_path": test_file_path,
+        "timeout": _RUN_TIMEOUT,
+        "install": True,
+        "install_timeout": _INSTALL_TIMEOUT,
+    }
     if target_file:
         payload["target_file"] = target_file
 
     url = f"{sandbox_base_url()}/run"
-    logger.info("Sandbox run %s test=%s", url, test_file_path)
-    body = await post_sandbox_async("/run", payload, timeout=_RUN_TIMEOUT + 30)
+    logger.info("Sandbox run %s test=%s install=true", url, test_file_path)
+    body = await post_sandbox_async(
+        "/run",
+        payload,
+        timeout=_INSTALL_TIMEOUT + _RUN_TIMEOUT + 30,
+    )
     if isinstance(body, str):
         return {
             "test_run_status": "failed",
