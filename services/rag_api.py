@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ingest import run_ingestion_mode
+from ingest import ingest_passed_test_file, run_ingestion_mode
 from services.vector_db_service import VectorDBService
 from shared.logging_config import configure_logging
 from shared.paths import normalize_relative_path
@@ -46,6 +46,17 @@ class IngestRequest(BaseModel):
 
 class IngestResponse(BaseModel):
     mode: IngestModeName
+    repo_path: str
+    ok: bool
+
+
+class IngestTestFileRequest(BaseModel):
+    file_path: str = Field(min_length=1, description="Test file relative to repo root")
+    repo_path: str | None = None
+
+
+class IngestTestFileResponse(BaseModel):
+    file_path: str
     repo_path: str
     ok: bool
 
@@ -97,6 +108,22 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
         embeddings = await store.acount()
         bm25 = await store.ahas_bm25_index()
         return HealthResponse(status="ok", embeddings=embeddings, bm25=bm25)
+
+    @app.post("/ingest/test-file", response_model=IngestTestFileResponse)
+    def ingest_test_file(body: IngestTestFileRequest, request: Request) -> IngestTestFileResponse:
+        try:
+            repo_root = resolve_repo_path(body.repo_path)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        logger.info("HTTP ingest test file=%s repo=%s", body.file_path, repo_root)
+        ok = ingest_passed_test_file(
+            request.app.state.vdb, repo_root, body.file_path
+        )
+        if not ok:
+            raise HTTPException(status_code=500, detail="Failed to index test file")
+        return IngestTestFileResponse(
+            file_path=body.file_path, repo_path=repo_root, ok=True
+        )
 
     @app.post("/ingest", response_model=IngestResponse)
     def ingest(body: IngestRequest, request: Request) -> IngestResponse:

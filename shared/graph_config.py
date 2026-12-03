@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from services.code_processor import CodeProcessor
-from services.vector_db_service import VectorDBService
 from shared.run_policy import get_default_model_provider
 
-# Override via run_local GRAPH_CONFIG or main ``configurable=`` — not env.
+# Override via run_local GRAPH_CONFIG or HTTP/graph API — not env.
 GRAPH_CONFIG_OVERRIDE_KEYS: frozenset[str] = frozenset(
     {
         "thread_id",
@@ -17,14 +15,8 @@ GRAPH_CONFIG_OVERRIDE_KEYS: frozenset[str] = frozenset(
     }
 )
 
-# Injected by build_langgraph_run_config; callers pass as function args, not GRAPH_CONFIG.
-GRAPH_CONFIG_INJECTED_KEYS: frozenset[str] = frozenset(
-    {
-        "repo_path",
-        "vdb",
-        "processor",
-    }
-)
+# Set by build_langgraph_run_config (repo root on disk or in the graph container).
+GRAPH_CONFIG_INJECTED_KEYS: frozenset[str] = frozenset({"repo_path"})
 
 GRAPH_CONFIG_ALL_KEYS: frozenset[str] = (
     GRAPH_CONFIG_OVERRIDE_KEYS | GRAPH_CONFIG_INJECTED_KEYS
@@ -34,14 +26,12 @@ DEFAULT_THREAD_ID = "test_session_001"
 
 
 class GraphConfigurable(TypedDict, total=False):
-    """Runtime dict passed to LangGraph nodes and tools."""
+    """Runtime dict passed to LangGraph nodes."""
 
     thread_id: str
     model_provider: str
     model_providers: dict[str, str]
     repo_path: str
-    vdb: VectorDBService
-    processor: CodeProcessor
 
 
 def _validate_graph_configurable(merged: dict) -> None:
@@ -62,8 +52,6 @@ def _validate_graph_configurable(merged: dict) -> None:
 
 def merge_graph_configurable(
     repo_path: str,
-    vdb: VectorDBService,
-    processor: CodeProcessor,
     *,
     overrides: dict | None = None,
 ) -> GraphConfigurable:
@@ -71,7 +59,7 @@ def merge_graph_configurable(
     Build the configurable payload for a graph run.
 
     ``overrides`` may only contain keys in GRAPH_CONFIG_OVERRIDE_KEYS.
-    Policy (RISK_THRESHOLD, MAX_TEST_ATTEMPTS) is read from env via shared.run_policy, not here.
+    Policy (RISK_THRESHOLD, MAX_TEST_ATTEMPTS) is read from env via shared.run_policy.
     """
     merged: dict = {
         "thread_id": DEFAULT_THREAD_ID,
@@ -86,15 +74,13 @@ def merge_graph_configurable(
                 f"Unknown GRAPH_CONFIG keys: {sorted(unknown)}. "
                 f"Allowed overrides: {sorted(GRAPH_CONFIG_OVERRIDE_KEYS)}. "
                 "Policy settings use env (RISK_THRESHOLD, MAX_TEST_ATTEMPTS, MODEL_PROVIDER). "
-                "repo_path / vdb / processor are set by run_* entrypoints, not GRAPH_CONFIG."
+                "repo_path is set by the graph runner / API, not GRAPH_CONFIG."
             )
         for key in GRAPH_CONFIG_OVERRIDE_KEYS:
             if key in overrides:
                 merged[key] = overrides[key]
 
     merged["repo_path"] = repo_path
-    merged["vdb"] = vdb
-    merged["processor"] = processor
 
     _validate_graph_configurable(merged)
     return merged  # type: ignore[return-value]
@@ -102,10 +88,8 @@ def merge_graph_configurable(
 
 def build_langgraph_run_config(
     repo_path: str,
-    vdb: VectorDBService,
-    processor: CodeProcessor,
     *,
     overrides: dict | None = None,
 ) -> dict:
     """Return ``{\"configurable\": ...}`` for LangGraph invoke/stream."""
-    return {"configurable": merge_graph_configurable(repo_path, vdb, processor, overrides=overrides)}
+    return {"configurable": merge_graph_configurable(repo_path, overrides=overrides)}

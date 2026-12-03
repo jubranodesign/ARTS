@@ -29,8 +29,7 @@ def call_researcher(state: AgentState, config: RunnableConfig):
     # אם הוא לא קיים (סיבוב ראשון בלבד!), נקרא אותו עכשיו
     if not target_file_content:
         if target_file:
-            repo_path = config["configurable"]["repo_path"]
-            target_file_content = read_file_content_sync(target_file, repo_path=repo_path)
+            target_file_content = read_file_content_sync(target_file)
         else:
             target_file_content = "No target file path detected."
 

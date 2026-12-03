@@ -59,3 +59,25 @@ def post_json_sync(
     if isinstance(body, dict):
         return body
     return f"Error: invalid {label} API response"
+
+
+def get_json_sync(
+    base: str,
+    path: str,
+    *,
+    timeout: float,
+    label: str,
+) -> dict | str:
+    """Sync GET JSON; returns parsed body dict or an error message string."""
+    root = base.rstrip("/")
+    url = f"{root}{path}"
+    try:
+        with httpx.Client() as client:
+            response = client.get(url, timeout=timeout)
+            response.raise_for_status()
+            body = response.json()
+    except httpx.HTTPError as exc:
+        return _http_error_message(label, path, root, exc)
+    if isinstance(body, dict):
+        return body
+    return f"Error: invalid {label} API response"

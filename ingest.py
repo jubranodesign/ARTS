@@ -130,6 +130,42 @@ def run_both_ingestion(
     return seed_ok and source_ok
 
 
+def ingest_passed_test_file(
+    vdb: VectorDBService,
+    repo_path: str,
+    relative_path: str,
+    *,
+    provider: str | None = None,
+    processor: CodeProcessor | None = None,
+) -> bool:
+    """Index a single passing test file into the vector store (self-feeding after executor)."""
+    from pathlib import Path
+
+    from utils.repo_files import resolve_repo_file
+
+    full_path = Path(resolve_repo_file(repo_path, relative_path))
+    root_path = Path(repo_path)
+    doc = DocumentFactory.create_document(
+        full_path=full_path,
+        root_path=root_path,
+        is_test=True,
+        extra_metadata={"test_status": "passed"},
+    )
+    if doc is None:
+        logger.error("Could not create document for test file %s", relative_path)
+        return False
+    if provider is None:
+        provider = get_ingest_model_provider()
+    proc = processor or CodeProcessor(
+        provider=provider, summary_prompt=get_seed_summary_prompt()
+    )
+    chunks = proc.process([doc])
+    if not chunks:
+        logger.error("No chunks produced for %s", relative_path)
+        return False
+    return bool(vdb.save_documents(chunks))
+
+
 def run_ingestion_mode(
     vdb: VectorDBService,
     mode: str,

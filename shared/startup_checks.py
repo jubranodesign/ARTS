@@ -55,33 +55,35 @@ def check_llm_provider_configured(provider: str | None = None) -> None:
     )
 
 
-def warn_if_vector_store_empty() -> None:
-    """Log a warning when Postgres has no chunks (ingest not run yet)."""
+def warn_if_rag_empty() -> None:
+    """Log a warning when RAG reports no embeddings (ingest not run yet)."""
     try:
-        from services.vector_db_service import VectorDBService
+        from shared.rag_http import get_rag_health_sync
 
-        vdb = VectorDBService()
-        count = vdb.count()
+        body = get_rag_health_sync()
     except Exception as exc:
-        logger.warning(
-            "Could not inspect vector store (ingest may be required): %s",
-            exc,
-        )
+        logger.warning("Could not query RAG health (is RAG running?): %s", exc)
         return
-    if count == 0:
+    if isinstance(body, str):
+        logger.warning("RAG health check failed: %s", body)
+        return
+    embeddings = int(body.get("embeddings", 0) or 0)
+    if embeddings == 0:
         logger.warning(
-            "Vector store is empty (0 chunks). Run ingest before the agent, e.g. "
-            "'python ingest.py --repo-path <REPO_PATH> --both'. "
-            "Researcher retrieval will be weak until then."
+            "RAG vector store is empty (0 embeddings). Run ingest before the agent, e.g. "
+            "RUN=both in run_local.py or POST RAG /ingest. Researcher retrieval will be weak."
         )
 
 
 def validate_runtime_startup(
     repo_path: str,
     *,
-    warn_empty_vdb: bool = True,
+    warn_empty_rag: bool = True,
+    warn_empty_vdb: bool | None = None,
     graph_overrides: dict | None = None,
 ) -> None:
+    if warn_empty_vdb is not None:
+        warn_empty_rag = warn_empty_vdb
     """Fail fast on missing repo or LLM keys; optional warning for an empty vector store."""
     from shared.agent_llm_policy import resolved_graph_model_providers
     from shared.run_policy import get_ingest_model_provider
@@ -101,5 +103,5 @@ def validate_runtime_startup(
     providers.add(get_ingest_model_provider())
     for provider in providers:
         check_llm_provider_configured(provider)
-    if warn_empty_vdb:
-        warn_if_vector_store_empty()
+    if warn_empty_rag:
+        warn_if_rag_empty()

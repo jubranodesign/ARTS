@@ -66,6 +66,45 @@ services:
     ports:
       - "8005:8005"
 
+  graph:
+    build:
+      context: .
+      dockerfile: docker/graph/Dockerfile
+    container_name: arts-graph
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mcp-rag:
+        condition: service_started
+      mcp-files:
+        condition: service_started
+      files:
+        condition: service_started
+      sandbox:
+        condition: service_started
+      rag:
+        condition: service_started
+    env_file:
+      - .env.graph
+    environment:
+      DATABASE_URL: postgresql://arts:arts@postgres:5432/arts
+      GRAPH_HOST: 0.0.0.0
+      GRAPH_PORT: 8007
+      REPO_PATH: /workspace/repo
+      RAG_BASE_URL: http://rag:8002
+      FILES_BASE_URL: http://files:8004
+      SANDBOX_BASE_URL: http://sandbox:8006
+      MCP_RAG_BASE_URL: http://mcp-rag:8003
+      MCP_FILES_BASE_URL: http://mcp-files:8005
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    volumes:
+      - ${REPO_PATH:-.}:/workspace/repo
+      - ./runs:/app/runs
+    ports:
+      - "8007:8007"
+
   sandbox:
     build:
       context: .

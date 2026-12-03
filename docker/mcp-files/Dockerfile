@@ -10,6 +10,8 @@ COPY mcp_servers/files_server.py mcp_servers/files_server.py
 COPY mcp_servers/__init__.py mcp_servers/__init__.py
 COPY shared/__init__.py shared/__init__.py
 COPY shared/files_config.py shared/files_config.py
+COPY shared/files_http.py shared/files_http.py
+COPY shared/http_json.py shared/http_json.py
 COPY shared/mcp_files_config.py shared/mcp_files_config.py
 
 ENV PYTHONUNBUFFERED=1 \

@@ -4,10 +4,10 @@ from langgraph.graph.state import RunnableConfig
 
 from graph.state import AgentState
 from ml_predictor.utils import predict_risk
+from shared.files_http import read_file_content_sync
 from shared.run_policy import get_risk_threshold
 from utils.log_format import log_tail
 from shared.paths import extract_target_file_path
-from utils.repo_files import read_repo_text
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,10 @@ def wait_for_task(state: AgentState, config: RunnableConfig):
     target_file = extract_target_file_path(user_task or "")
     logger.debug("wait_for_task repo_path=%s target_file=%r", repo_path, target_file)
 
-    code_content = read_repo_text(repo_path, target_file)
+    if target_file:
+        code_content = read_file_content_sync(target_file)
+    else:
+        code_content = ""
     logger.debug("wait_for_task code_len=%s", len(code_content or ""))
 
     risk, top_reasons = predict_risk(code_content, repo_path=repo_path)

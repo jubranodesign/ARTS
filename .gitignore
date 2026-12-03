@@ -46,3 +46,6 @@ models/
 
 # Session notes
 docs/sessions/
+
+# Graph run logs (tool calls and results)
+runs/
