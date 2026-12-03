@@ -15,7 +15,7 @@ _PROVIDER_ENV_KEYS: dict[str, tuple[str, ...]] = {
     "gemini": ("GOOGLE_API_KEY",),
     "deepseek": ("DEEPSEEK_API_KEY",),
     "open_router": ("OPENROUTER_API_KEY",),
-    "github": ("OPENAI_API_KEY", "GITHUB_TOKEN"),
+    "openai": ("OPENAI_API_KEY",),
     # ollama: local daemon — no cloud key
 }
 

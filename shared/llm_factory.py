@@ -58,10 +58,11 @@ def get_model(provider: str | None = None, temperature: float = 0):
             tiktoken_model_name="gpt-4o",
         )
 
-    if provider == "github":
+    if provider == "openai":
         return ChatOpenAI(
-            base_url="https://models.inference.ai.azure.com",
             model="gpt-4o",
+            api_key=os.getenv("OPENAI_API_KEY"),
+            temperature=temperature,
         )
 
     raise ValueError(f"Provider {provider} is not supported.")
