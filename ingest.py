@@ -61,10 +61,14 @@ def run_ingestion(
 
     try:
         file_paths, root_path = scanner.scan(resolved_repo)
+        # Seed files are approved examples. The same status marks a test the executor ran.
+        extra = {"test_status": "passed"} if is_test else None
         documents = [
             doc
             for p in file_paths
-            if (doc := factory.create_document(p, root_path, is_test=is_test)) is not None
+            if (doc := factory.create_document(
+                p, root_path, is_test=is_test, extra_metadata=extra
+            )) is not None
         ]
 
         chunks = proc.process(documents)
