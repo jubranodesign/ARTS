@@ -24,6 +24,20 @@ from utils.utils import count_test_cases_from_list, get_import_path, get_test_pa
 
 logger = logging.getLogger(__name__)
 
+_GENERATE_TOOL_NAMES = ("read_local_file", "write_local_file")
+_REPAIR_TOOL_NAMES = ("read_local_file", "patch_test_code")
+
+
+def select_writer_tools(test_run_status: str | None, tools: list) -> list:
+    """First write cannot patch. Repair cannot overwrite the test file."""
+    names = _REPAIR_TOOL_NAMES if test_run_status == "failed" else _GENERATE_TOOL_NAMES
+    by_name = {getattr(tool, "name", None): tool for tool in tools}
+    missing = [name for name in names if name not in by_name]
+    if missing:
+        phase = "repair" if test_run_status == "failed" else "generate"
+        raise RuntimeError(f"Writer tools missing for {phase}: {', '.join(missing)}")
+    return [by_name[name] for name in names]
+
 
 @dataclass
 class WriterContext:

@@ -8,6 +8,7 @@ from agents.writer_agent.writer_logic import (
     build_repair_messages,
     build_writer_context,
     handle_post_tool_success,
+    select_writer_tools,
 )
 from graph.state import AgentState
 from shared.config import setup_node_llm
@@ -21,10 +22,17 @@ def call_writer(state: AgentState, config: RunnableConfig):
     if post_tool_update is not None:
         return post_tool_update
 
-    llm = setup_node_llm(config, writer_tools(), node_id="writer")
+    status = state.get("test_run_status")
+    tools = select_writer_tools(status, writer_tools())
+    logger.debug(
+        "writer tools status=%s names=%s",
+        status,
+        [tool.name for tool in tools],
+    )
+    llm = setup_node_llm(config, tools, node_id="writer")
     ctx = build_writer_context(state, config)
 
-    if state.get("test_run_status") == "failed":
+    if status == "failed":
         system_msg, instruction = build_repair_messages(ctx, state)
     else:
         system_msg, instruction = build_generate_messages(ctx, state)
