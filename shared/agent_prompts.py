@@ -104,10 +104,11 @@ ARCHITECT_SUMMARY_PROMPT_GENERIC = """
 ### TARGET TASK:
 {user_task}
 
-Extract exactly ONE passing golden test example (`IS_TEST: True`, `STATUS: passed`) most relevant to the task.
+Extract exactly ONE golden test example with `IS_TEST: True` and `STATUS: passed`, the one most relevant to the task.
+A chunk with `STATUS: passed` is valid. Copy its source as-is, including placeholder paths such as `YOUR_PACKAGE.YOUR_MODULE`.
 Include imports, mock/patch paths, setup, and assertions used in that example.
 Output ONLY the raw test source (no markdown fences, no intro).
-If none found, write None.
+Write None only when no chunk has `STATUS: passed`.
 End with: CONFIDENCE_SCORE: <0.0-1.0>
 
 ### REFERENCE TEST CHUNKS:

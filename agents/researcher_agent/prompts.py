@@ -53,17 +53,19 @@ Your EXCLUSIVE goal is to scan the provided REFERENCE TEST CHUNKS for existing r
 ### TASK:
 1. Review the REFERENCE TEST CHUNKS provided below.
 2. Use the 'TARGET TASK' as a guide to select the single most relevant test example if multiple exist.
-3. Extract EXACTLY ONE high-quality example.
-   The example MUST include:
+3. Extract EXACTLY ONE example from a chunk with `STATUS: passed`. Copy that chunk's source.
+   Placeholder paths such as `YOUR_PACKAGE.YOUR_MODULE` count. The example MUST include:
    - All required imports (pytest, mocker, etc.).
-   - The specific mocker.patch paths used.
+   - The mocker.patch paths written in the example, including placeholders.
    - The Mock object setup, execution, and assertions.
 
 ### ⛔ STRICT OUTPUT RULES (CRITICAL):
-- If a passing test is found, output ONLY the raw Python code of that test. 
+- A chunk with `STATUS: passed` is a valid example. Copy its source code as-is.
+- A placeholder such as `YOUR_PACKAGE.YOUR_MODULE` is part of that template. Do not reject the example because of it.
+- Output ONLY that raw Python code.
 - Do NOT wrap the code in markdown code blocks (do NOT use ``` or ```python).
 - Do NOT include any introductory text, explanations, or conversational filler.
-- If NO successful tests are found in the data, the code section should just be "None".
+- Write "None" only when no chunk has `STATUS: passed`.
 - At the VERY END of your response, you MUST provide a confidence score between 0.0 and 1.0 based on how well the extracted test matches the target task, using exactly this format:
   CONFIDENCE_SCORE: <score>
 
