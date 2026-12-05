@@ -67,3 +67,30 @@ def test_cleaner_logs_test_plan():
     assert "TEST PLAN" in text
     assert "Final Test Plan" in text
     assert "should not appear" not in text
+
+
+def test_executor_failures_keep_order_and_traceback_tail():
+    first = format_node_update(
+        "executor",
+        {
+            "test_run_status": "failed",
+            "attempts": 1,
+            "last_run_logs": "collecting ...\nE  AssertionError: first",
+        },
+    )
+    second_logs = "HEAD" + ("x" * 13000) + "\nE  AssertionError: second"
+    second = format_node_update(
+        "executor",
+        {
+            "test_run_status": "failed",
+            "attempts": 2,
+            "last_run_logs": second_logs,
+        },
+    )
+    combined = first + "\n" + second
+    assert combined.index("attempt: 1") < combined.index("attempt: 2")
+    assert "AssertionError: first" in first
+    assert "status: failed" in second
+    assert second.endswith("AssertionError: second")
+    assert "… [truncated]" in second
+    assert "HEAD" not in second

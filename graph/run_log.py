@@ -1,4 +1,4 @@
-"""Plain-text log of graph node updates, agent replies, and tool calls."""
+"""Plain-text log of graph node updates, agent replies, tool calls, and pytest runs."""
 
 from __future__ import annotations
 
@@ -37,6 +37,13 @@ def _clip(text: str, limit: int = _TOOL_TEXT_LIMIT) -> str:
     return text[:limit] + "\n… [truncated]"
 
 
+def _clip_tail(text: str, limit: int = _REPLY_TEXT_LIMIT) -> str:
+    """Keep the end of a pytest log. The failure summary is there."""
+    if len(text) <= limit:
+        return text
+    return "… [truncated]\n" + text[-limit:]
+
+
 def _format_tool_args(args) -> str:
     if not isinstance(args, dict):
         return _clip(str(args), 500)
@@ -60,6 +67,7 @@ def format_node_update(node_name: str, output) -> str:
     lines = [f"NODE {node_name}"]
     if not isinstance(output, dict):
         return "\n".join(lines)
+    _append_test_run(lines, output)
     for key, label in _REPLY_FIELDS:
         text = output.get(key)
         if isinstance(text, str) and text.strip():
@@ -83,6 +91,20 @@ def format_node_update(node_name: str, output) -> str:
             lines.append(f"TOOL CALL {name}")
             lines.append(_format_tool_args(tool.get("args")))
     return "\n".join(lines)
+
+
+def _append_test_run(lines: list[str], output: dict) -> None:
+    logs = output.get("last_run_logs")
+    if not isinstance(logs, str) or not logs.strip():
+        return
+    lines.append("TEST RUN")
+    status = output.get("test_run_status")
+    if status:
+        lines.append(f"status: {status}")
+    attempt = output.get("attempts")
+    if attempt is not None:
+        lines.append(f"attempt: {attempt}")
+    lines.append(_clip_tail(logs.strip()))
 
 
 class RunLog:
