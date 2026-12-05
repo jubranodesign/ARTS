@@ -105,11 +105,11 @@ Edit `.env`:
 
 ARTS does **not** include reference tests for your target repo. Before **`ingest --both`**, add golden test files under **`seed_data/`** (or **`REPO_SEED_PATH`**) using the **same file extensions** as your `REPO_LANGUAGE` source (e.g. `.py`, `.ts`, `.java`).
 
-Golden seeds show the researcher **how your project writes tests**: imports, mocks, fixtures, naming, and patterns (HTTP, DB context managers, `caplog`, etc.). They are indexed separately from production source and retrieved via **`search_golden_tests_semantic`**.
+Golden seeds show the researcher **how your project writes tests**: imports, mocks, fixtures, naming, and patterns (HTTP, DB context managers, `caplog`, etc.). They are indexed separately from production source and retrieved via **`search_golden_tests_semantic`**. Seed ingest stores **`test_status: passed`** on those chunks, the same label a file receives after the executor saves a passing test. The summarizer builds **`golden_test_summary`** only from a chunk with that status. Older seed chunks have no status and appear as **`N/A`**, so they are skipped.
 
 - Keep seeds **representative** of the style you want generated.
 - Cover the **kinds of complexity** you care about in target modules.
-- Re-run **`python ingest.py --repo-path "%REPO_PATH%" --both`** after changing seed files.
+- Re-run **`python ingest.py --repo-path "%REPO_PATH%" --both`** after changing seed files. **`save_documents`** appends pgvector rows and does not delete the previous ones. Clear the collection first (`VectorDBService.clear_db()` also clears `bm25_chunks`), or the old **`N/A`** chunks stay beside the new ones.
 
 Example layout in the repo under test:
 
@@ -180,7 +180,7 @@ Ingestion uses a **dual-index** design: the same source chunks are stored differ
 - Source and seed files are split into chunks, then **enriched with an LLM summary** using **language-agnostic ingest prompts** (`shared/ingestion_prompts.py`, wired via `shared/repo_language.py`).
 - Chunk splitting and **file scanning** use **`REPO_LANGUAGE`** and matching suffixes via `get_ingest_allowed_extensions()` (**seed and source** share code extensions; source may also include `.md`).
 - **Embeddings** are computed on **`page_content`** (the summary), not on raw syntax, and stored with LangChain **PGVector**.
-- One `save_documents` call commits the whole batch. `mode=both` therefore commits seed, then source.
+- One `save_documents` call commits the whole batch and does not replace rows already in the collection. `mode=both` therefore commits seed, then source. Seed rows are stored with `metadata["test_status"]` = `passed`.
 - The **original chunk** is kept in **`metadata["source_code"]`** and is returned with semantic search (`VectorDBService.search_code`).
 
 ### BM25 (`bm25_chunks`)

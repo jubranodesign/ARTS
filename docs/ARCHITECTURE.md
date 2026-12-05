@@ -57,7 +57,7 @@ On pytest failure:
 
 1. **`executor`** captures stdout/stderr and increments **`attempts`**.
 2. If **`attempts < MAX_TEST_ATTEMPTS`**, the graph routes to **`writer`** with logs; **`failure_analyzer`** picks a repair prompt.
-3. The writer may **`write_local_file`** (full file) or **`patch_test_code`** (SEARCH/REPLACE blocks, or a `*** Begin Patch` hunk, via `utils/patch.py`) — repair prompts favor **surgical patches**. The executor then runs the test with `install: true`.
+3. That repair turn can call **`read_local_file`** and **`patch_test_code`** only (SEARCH/REPLACE blocks, or a `*** Begin Patch` hunk, via `utils/patch.py`). It cannot overwrite the file with **`write_local_file`**. The executor then runs the test with `install: true`.
 4. If max attempts is reached, the graph **stops** (no further writer loop).
 
 **Checkpoints** live in Postgres (`DATABASE_URL`, LangGraph tables created by `AsyncPostgresSaver.setup()`). They record graph state for **resume and inspection** (`get_state_history` in `main.py`). There is **no automatic rollback** to a prior checkpoint or git state when repairs fail; use version control on `REPO_PATH` for file-level recovery.
@@ -101,7 +101,7 @@ The graph loads tools from MCP (`graph/mcp_tools.py`): RAG SSE for search, Files
 2. **`search_source_code_semantic`** — MCP → `POST /search/source` (`is_test=False`); returns description + source snippets.
 3. **`search_golden_tests_semantic`** — MCP → `POST /search/golden-tests` (`is_test=True`); golden / seed patterns for the writer and designer.
 
-The agent loops **researcher ↔ researcher_tools** until it finishes tool discovery, then **summarizer** compresses architecture + golden patterns into state for downstream nodes. Which symbols get a BM25 call, and how semantic queries are phrased, is the model's choice. The prompt asks for `def` / `class` and for a separate query when the file has both API and database patterns; it does not force every import.
+The agent loops **researcher ↔ researcher_tools** until it finishes tool discovery, then **summarizer** copies the research dump into state and sets **`golden_test_summary`** from one chunk whose `STATUS` is `passed`. Seed ingest writes that status; a chunk with `N/A` is not used. Which symbols get a BM25 call, and how semantic queries are phrased, is the model's choice. The prompt asks for `def` / `class` and for a separate query when the file has both API and database patterns; it does not force every import.
 
 ### Offline eval vs live agent
 
@@ -119,7 +119,7 @@ The agent loops **researcher ↔ researcher_tools** until it finishes tool disco
 |------|------|
 | **designer** | Test plan from research dump + golden examples |
 | **reviewer** | Critique plan; loop until review completes |
-| **writer** | Generate / patch pytest under `REPO_PATH` |
+| **writer** | First turn: `read_local_file` and `write_local_file`. After pytest fails: `read_local_file` and `patch_test_code` |
 | **executor** | `POST` sandbox `/run` → pytest or BYOR runner |
 | **save_successful_test** | `POST /ingest/test-file` on RAG (one file, after the test passes) |
 
