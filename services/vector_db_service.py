@@ -30,6 +30,7 @@ class VectorDBService:
         self._embeddings = embeddings or get_embeddings_model()
         self._engine = create_engine(self._database_url)
         self._bm25_retriever: BM25Retriever | None = None
+        self._bm25_cache_key: tuple[int, int] | None = None
         self._staging_store: PGVector | None = None
         logger.info("Initializing Postgres vector store collection=%s", collection_name)
         try:
@@ -175,6 +176,7 @@ class VectorDBService:
         return int(row.n) > 0
 
     def search_bm25(self, query: str, k: int = 3) -> list[Document]:
+        self._ensure_bm25_cache_fresh()
         retriever = self._get_bm25_retriever()
         if retriever is None:
             return []
@@ -356,17 +358,47 @@ class VectorDBService:
                 )
             )
 
+    def _bm25_corpus_fingerprint(self) -> tuple[int, int]:
+        """(row count, max id) for the live BM25 table — changes on external ingest."""
+        statement = text(
+            """
+            SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS max_id
+            FROM bm25_chunks
+            WHERE collection_name = :name
+            """
+        )
+        with self._engine.connect() as conn:
+            row = conn.execute(statement, {"name": self._collection}).one()
+        return int(row.n), int(row.max_id)
+
+    def _ensure_bm25_cache_fresh(self) -> None:
+        fingerprint = self._bm25_corpus_fingerprint()
+        if self._bm25_retriever is None:
+            return
+        if fingerprint != self._bm25_cache_key:
+            logger.info(
+                "BM25 corpus changed in Postgres (fingerprint %s -> %s); invalidating in-process cache",
+                self._bm25_cache_key,
+                fingerprint,
+            )
+            self._bm25_retriever = None
+            self._bm25_cache_key = None
+
     def _get_bm25_retriever(self) -> BM25Retriever | None:
-        if self._bm25_retriever is not None:
+        fingerprint = self._bm25_corpus_fingerprint()
+        if self._bm25_retriever is not None and fingerprint == self._bm25_cache_key:
             return self._bm25_retriever
+        self._bm25_retriever = None
         documents = self._load_bm25_documents()
         if not documents:
+            self._bm25_cache_key = fingerprint
             return None
         logger.info("Building BM25 retriever from %s chunks (cached for this process).", len(documents))
         self._bm25_retriever = BM25Retriever.from_documents(
             documents,
             preprocess_func=get_bm25_preprocess_func(),
         )
+        self._bm25_cache_key = fingerprint
         return self._bm25_retriever
 
     def _load_bm25_documents(self) -> list[Document]:

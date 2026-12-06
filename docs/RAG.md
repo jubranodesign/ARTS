@@ -52,7 +52,7 @@ Routes:
 - `POST /search/golden-tests`
 - `POST /search/source`
 
-`POST /search/bm25` wraps a bare symbol as `def <name>` (`def_name` / `class_name`) before BM25 ranking. File tools use the Files MCP server ([FILES.md](FILES.md)).
+`POST /search/bm25` wraps a bare symbol as `def <name>` (`def_name` / `class_name`) before BM25 ranking. File tools use the Files MCP server ([FILES.md](FILES.md)). The RAG worker caches the in-memory BM25 retriever; each search compares `COUNT` / `MAX(id)` on live `bm25_chunks` so host-side `ingest.py` updates are visible without restart.
 
 When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /health` stays open. Empty token skips the check (local Compose).
 
