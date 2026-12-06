@@ -25,13 +25,7 @@ class _Processor:
 
 
 class _Vdb:
-    def delete_embeddings(self, *, is_test=None, relative_path=None):
-        return 0
-
-    def save_documents(self, chunks):
-        return True
-
-    def replace_bm25_documents(self, documents):
+    def publish_scope(self, chunks, *, is_test=None, relative_path=None, bm25_documents=None):
         return True
 
 

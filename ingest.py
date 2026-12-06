@@ -42,6 +42,9 @@ def run_ingestion(
     is_test=False,
     repo_path: str | None = None,
     processor=None,
+    *,
+    destination: VectorDBService | None = None,
+    publish: bool = True,
 ) -> bool:
     if provider is None:
         provider = get_ingest_model_provider()
@@ -74,23 +77,26 @@ def run_ingestion(
         chunks = proc.process(documents)
         print_chunks_summary(chunks)
 
-        removed = vdb.delete_embeddings(is_test=is_test)
-        logger.info(
-            "Removed %s existing embedding rows before ingest (is_test=%s)",
-            removed,
-            is_test,
-        )
-        success = vdb.save_documents(chunks)
-
-        bm25_saved = True
+        bm25_documents = None
         if not is_test:
             logger.info("Building BM25 keyword index for source code...")
             bm25_documents = prepare_bm25_documents(chunks)
-            bm25_saved = vdb.replace_bm25_documents(bm25_documents)
         else:
             logger.info("Skipping BM25 indexing (not required for Seed/Test data)")
 
-        is_successful = success and (is_test or bm25_saved)
+        if publish:
+            is_successful = vdb.publish_scope(
+                chunks,
+                is_test=is_test,
+                bm25_documents=bm25_documents,
+            )
+        else:
+            target = destination or vdb
+            saved = target.save_documents(chunks)
+            bm25_saved = True
+            if bm25_documents is not None:
+                bm25_saved = target.replace_bm25_documents(bm25_documents)
+            is_successful = bool(saved and bm25_saved)
 
         if is_successful:
             logger.info("Ingestion completed successfully; data persisted in Postgres.")
@@ -109,6 +115,9 @@ def run_ingestion_for_repo(
     repo_root: str | None = None,
     provider: str | None = None,
     processor: CodeProcessor | None = None,
+    *,
+    destination: VectorDBService | None = None,
+    publish: bool = True,
 ) -> bool:
     """Run ingestion for seed_data or full source tree under repo_root."""
     if provider is None:
@@ -124,6 +133,8 @@ def run_ingestion_for_repo(
         is_test=is_test,
         repo_path=ingest_path,
         processor=proc,
+        destination=destination,
+        publish=publish,
     )
 
 
@@ -132,14 +143,37 @@ def run_both_ingestion(
     repo_root: str | None = None,
     provider: str | None = None,
 ) -> bool:
-    """Seed/golden tests first, then full source (pgvector + BM25)."""
+    """Write seed and source to a side collection, then publish both in one swap."""
     if provider is None:
         provider = get_ingest_model_provider()
-    removed = vdb.delete_all_embeddings()
-    logger.info("Removed %s embedding rows before mode=both ingest", removed)
-    seed_ok = run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)
-    source_ok = run_ingestion_for_repo(vdb, IngestMode.SOURCE, repo_root=repo_root, provider=provider)
-    return seed_ok and source_ok
+    staging = vdb.open_staging()
+    published = False
+    try:
+        seed_ok = run_ingestion_for_repo(
+            vdb,
+            IngestMode.SEED,
+            repo_root=repo_root,
+            provider=provider,
+            destination=staging,
+            publish=False,
+        )
+        if not seed_ok:
+            return False
+        source_ok = run_ingestion_for_repo(
+            vdb,
+            IngestMode.SOURCE,
+            repo_root=repo_root,
+            provider=provider,
+            destination=staging,
+            publish=False,
+        )
+        if not source_ok:
+            return False
+        published = vdb.publish_staging(staging)
+        return published
+    finally:
+        if not published:
+            vdb.discard_staging(staging)
 
 
 def ingest_passed_test_file(
@@ -176,9 +210,7 @@ def ingest_passed_test_file(
         logger.error("No chunks produced for %s", relative_path)
         return False
     rel = normalize_relative_path(relative_path)
-    removed = vdb.delete_embeddings(relative_path=rel)
-    logger.info("Removed %s embedding rows for test file %s", removed, rel)
-    return bool(vdb.save_documents(chunks))
+    return bool(vdb.publish_scope(chunks, relative_path=rel))
 
 
 def run_ingestion_mode(

@@ -30,6 +30,7 @@ class VectorDBService:
         self._embeddings = embeddings or get_embeddings_model()
         self._engine = create_engine(self._database_url)
         self._bm25_retriever: BM25Retriever | None = None
+        self._staging_store: PGVector | None = None
         logger.info("Initializing Postgres vector store collection=%s", collection_name)
         try:
             self._store = PGVector(
@@ -60,17 +61,16 @@ class VectorDBService:
             row = conn.execute(statement, {"name": self._collection}).one()
         return int(row.n)
 
+    def staging_collection_name(self) -> str:
+        return f"{self._collection}__staging"
+
     def delete_all_embeddings(self) -> int:
         """Drop every embedding row for this collection (keeps the collection record)."""
-        statement = text(
-            """
-            DELETE FROM langchain_pg_embedding AS e
-            USING langchain_pg_collection AS c
-            WHERE e.collection_id = c.uuid AND c.name = :name
-            """
-        )
         with self._engine.begin() as conn:
-            result = conn.execute(statement, {"name": self._collection})
+            result = conn.execute(
+                _delete_embeddings_sql(),
+                {"name": self._collection},
+            )
             return int(result.rowcount or 0)
 
     def delete_embeddings(
@@ -79,26 +79,72 @@ class VectorDBService:
         is_test: bool | None = None,
         relative_path: str | None = None,
     ) -> int:
-        """Remove rows before replace ingest. Scope by test flag and/or file path."""
-        conditions = ["e.collection_id = c.uuid", "c.name = :name"]
-        params: dict = {"name": self._collection}
-
-        if relative_path is not None:
-            conditions.append("e.cmetadata->>'relative_path' = :relative_path")
-            params["relative_path"] = relative_path
-        elif is_test is True:
-            conditions.append("e.cmetadata @> '{\"is_test\": true}'::jsonb")
-        elif is_test is False:
-            conditions.append("NOT (e.cmetadata @> '{\"is_test\": true}'::jsonb)")
-
-        statement = text(
-            "DELETE FROM langchain_pg_embedding AS e "
-            "USING langchain_pg_collection AS c "
-            f"WHERE {' AND '.join(conditions)}"
-        )
+        """Remove rows in this collection. Scope by test flag and/or file path."""
+        predicate, params = _scope_predicate(is_test=is_test, relative_path=relative_path)
+        params["name"] = self._collection
         with self._engine.begin() as conn:
-            result = conn.execute(statement, params)
+            result = conn.execute(_delete_embeddings_sql(predicate), params)
             return int(result.rowcount or 0)
+
+    def open_staging(self) -> "VectorDBService":
+        """Empty side collection. Search keeps reading this store until publish."""
+        staging = VectorDBService(
+            database_url=self._database_url,
+            collection_name=self.staging_collection_name(),
+            embeddings=self._embeddings,
+        )
+        staging.delete_all_embeddings()
+        staging._clear_bm25_rows()
+        return staging
+
+    def publish_scope(
+        self,
+        chunks: list,
+        *,
+        is_test: bool | None = None,
+        relative_path: str | None = None,
+        bm25_documents: list | None = None,
+    ) -> bool:
+        """Write one scope to staging, then replace only that scope on the live index."""
+        if not chunks:
+            logger.warning("No chunks provided to publish.")
+            return False
+        staging_name = self.staging_collection_name()
+        self._clear_named_rows(staging_name)
+        try:
+            logger.info("Adding %s chunks to staging collection %s", len(chunks), staging_name)
+            self._staging_pgvector().add_documents(chunks)
+        except Exception as exc:
+            logger.error("Error adding documents to staging: %s", exc)
+            self._clear_named_rows(staging_name)
+            return False
+        if bm25_documents is not None and not self._replace_bm25_named(staging_name, bm25_documents):
+            self._clear_named_rows(staging_name)
+            return False
+        published = self._swap_in(
+            staging_name,
+            is_test=is_test,
+            relative_path=relative_path,
+            include_bm25=bm25_documents is not None,
+        )
+        if not published:
+            self._clear_named_rows(staging_name)
+        return published
+
+    def publish_staging(self, staging: "VectorDBService") -> bool:
+        """Replace the live pgvector collection and BM25 corpus with staging. One commit."""
+        if staging._collection == self._collection:
+            logger.error("Refusing to publish a collection onto itself")
+            return False
+        return self._swap_in(staging._collection, replace_all=True, include_bm25=True)
+
+    def discard_staging(self, staging: "VectorDBService") -> None:
+        """Drop an unpublished side collection after a failed ingest."""
+        try:
+            staging.delete_all_embeddings()
+            staging._clear_bm25_rows()
+        except Exception as exc:
+            logger.error("Failed to discard staging collection %s: %s", staging._collection, exc)
 
     def save_documents(self, chunks: list) -> bool:
         if not chunks:
@@ -115,38 +161,10 @@ class VectorDBService:
 
     def replace_bm25_documents(self, documents: list) -> bool:
         """Replace the stored keyword corpus. Ranking stays in BM25Retriever."""
-        try:
-            with self._engine.begin() as conn:
-                conn.execute(
-                    text("DELETE FROM bm25_chunks WHERE collection_name = :name"),
-                    {"name": self._collection},
-                )
-                insert = text(
-                    """
-                    INSERT INTO bm25_chunks (
-                        collection_name, page_content, relative_path, metadata
-                    )
-                    VALUES (:name, :page_content, :relative_path, CAST(:metadata AS jsonb))
-                    """
-                )
-                for doc in documents:
-                    metadata = dict(doc.metadata or {})
-                    relative_path = metadata.get("relative_path", "") or ""
-                    conn.execute(
-                        insert,
-                        {
-                            "name": self._collection,
-                            "page_content": doc.page_content or "",
-                            "relative_path": relative_path,
-                            "metadata": json.dumps(metadata),
-                        },
-                    )
-            self._bm25_retriever = None
-            logger.info("BM25 corpus replaced with %s chunks.", len(documents))
-            return True
-        except Exception as exc:
-            logger.error("Error saving BM25 corpus: %s", exc)
+        if not self._replace_bm25_named(self._collection, documents):
             return False
+        self._bm25_retriever = None
+        return True
 
     def has_bm25_index(self) -> bool:
         statement = text(
@@ -241,6 +259,87 @@ class VectorDBService:
         self._bm25_retriever = None
         logger.info("Database cleared.")
 
+    def _staging_pgvector(self) -> PGVector:
+        if self._staging_store is None:
+            self._staging_store = PGVector(
+                embeddings=self._embeddings,
+                collection_name=self.staging_collection_name(),
+                connection=self._database_url,
+                use_jsonb=True,
+                create_extension=False,
+            )
+        return self._staging_store
+
+    def _clear_bm25_rows(self) -> None:
+        self._clear_named_rows(self._collection, embeddings=False, bm25=True)
+        self._bm25_retriever = None
+
+    def _clear_named_rows(self, collection_name: str, *, embeddings: bool = True, bm25: bool = True) -> None:
+        with self._engine.begin() as conn:
+            if embeddings:
+                conn.execute(_delete_embeddings_sql(), {"name": collection_name})
+            if bm25:
+                conn.execute(_delete_bm25_sql(), {"name": collection_name})
+
+    def _replace_bm25_named(self, collection_name: str, documents: list) -> bool:
+        try:
+            with self._engine.begin() as conn:
+                _write_bm25(conn, collection_name, documents)
+            logger.info("BM25 corpus replaced with %s chunks for %s.", len(documents), collection_name)
+            return True
+        except Exception as exc:
+            logger.error("Error saving BM25 corpus for %s: %s", collection_name, exc)
+            return False
+
+    def _swap_in(
+        self,
+        staging_name: str,
+        *,
+        is_test: bool | None = None,
+        relative_path: str | None = None,
+        replace_all: bool = False,
+        include_bm25: bool = False,
+    ) -> bool:
+        """Move staging rows onto the live collection in one transaction."""
+        try:
+            with self._engine.begin() as conn:
+                live_id = _collection_uuid(conn, self._collection)
+                staging_id = _collection_uuid(conn, staging_name)
+                if live_id is None or staging_id is None:
+                    raise RuntimeError(
+                        f"Missing collection for swap live={self._collection!r} staging={staging_name!r}"
+                    )
+                if replace_all:
+                    deleted = conn.execute(_delete_embeddings_sql(), {"name": self._collection})
+                else:
+                    predicate, params = _scope_predicate(is_test=is_test, relative_path=relative_path)
+                    params["name"] = self._collection
+                    deleted = conn.execute(_delete_embeddings_sql(predicate), params)
+                moved = conn.execute(
+                    text(
+                        """
+                        UPDATE langchain_pg_embedding
+                        SET collection_id = :live_id
+                        WHERE collection_id = :staging_id
+                        """
+                    ),
+                    {"live_id": live_id, "staging_id": staging_id},
+                )
+                if include_bm25:
+                    _write_bm25_from_staging(conn, self._collection, staging_name)
+            if include_bm25:
+                self._bm25_retriever = None
+            logger.info(
+                "Swapped %s embeddings onto %s (removed %s live rows)",
+                int(moved.rowcount or 0),
+                self._collection,
+                int(deleted.rowcount or 0),
+            )
+            return True
+        except Exception as exc:
+            logger.error("Error publishing staging collection %s: %s", staging_name, exc)
+            return False
+
     def _ensure_bm25_table(self) -> None:
         with self._engine.begin() as conn:
             conn.execute(
@@ -282,6 +381,82 @@ class VectorDBService:
         with self._engine.connect() as conn:
             rows = conn.execute(statement, {"name": self._collection}).mappings()
             return [_bm25_document(row) for row in rows]
+
+
+def _scope_predicate(
+    *,
+    is_test: bool | None = None,
+    relative_path: str | None = None,
+) -> tuple[str, dict]:
+    """SQL predicate for embedding rows. Path compare ignores slash direction."""
+    if relative_path is not None:
+        return (
+            "replace(e.cmetadata->>'relative_path', :backslash, '/') = :relative_path",
+            {"relative_path": relative_path, "backslash": "\\"},
+        )
+    if is_test is True:
+        return "e.cmetadata @> '{\"is_test\": true}'::jsonb", {}
+    if is_test is False:
+        return "NOT (e.cmetadata @> '{\"is_test\": true}'::jsonb)", {}
+    return "TRUE", {}
+
+
+def _delete_embeddings_sql(predicate: str = "TRUE"):
+    return text(
+        "DELETE FROM langchain_pg_embedding AS e "
+        "USING langchain_pg_collection AS c "
+        "WHERE e.collection_id = c.uuid AND c.name = :name AND "
+        f"({predicate})"
+    )
+
+
+def _delete_bm25_sql():
+    return text("DELETE FROM bm25_chunks WHERE collection_name = :name")
+
+
+def _collection_uuid(conn, name: str):
+    row = conn.execute(
+        text("SELECT uuid FROM langchain_pg_collection WHERE name = :name"),
+        {"name": name},
+    ).one_or_none()
+    return None if row is None else row.uuid
+
+
+def _write_bm25(conn, collection_name: str, documents: list) -> None:
+    conn.execute(_delete_bm25_sql(), {"name": collection_name})
+    insert = text(
+        """
+        INSERT INTO bm25_chunks (
+            collection_name, page_content, relative_path, metadata
+        )
+        VALUES (:name, :page_content, :relative_path, CAST(:metadata AS jsonb))
+        """
+    )
+    for doc in documents:
+        metadata = dict(doc.metadata or {})
+        conn.execute(
+            insert,
+            {
+                "name": collection_name,
+                "page_content": doc.page_content or "",
+                "relative_path": metadata.get("relative_path", "") or "",
+                "metadata": json.dumps(metadata),
+            },
+        )
+
+
+def _write_bm25_from_staging(conn, live_name: str, staging_name: str) -> None:
+    conn.execute(_delete_bm25_sql(), {"name": live_name})
+    conn.execute(
+        text(
+            """
+            UPDATE bm25_chunks
+            SET collection_name = :live_name
+            WHERE collection_name = :staging_name
+            """
+        ),
+        {"live_name": live_name, "staging_name": staging_name},
+    )
 
 
 def _sqlalchemy_url(url: str) -> str:

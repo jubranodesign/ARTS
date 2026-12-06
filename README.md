@@ -109,7 +109,7 @@ Golden seeds show the researcher **how your project writes tests**: imports, moc
 
 - Keep seeds **representative** of the style you want generated.
 - Cover the **kinds of complexity** you care about in target modules.
-- Re-run **`python ingest.py --repo-path "%REPO_PATH%" --both`** after changing seed files. Ingest **replaces** pgvector rows for the scope being indexed (`--both` wipes the collection first; seed/source-only deletes by `is_test`; a passing test re-ingest deletes by `relative_path`). BM25 source chunks are already replaced on source ingest. Use **`VectorDBService.clear_db()`** only if you want to wipe pgvector **and** `bm25_chunks` without re-running full ingest, or to drop leftover duplicates from an older build.
+- Re-run **`python ingest.py --repo-path "%REPO_PATH%" --both`** after changing seed files. New rows are written to a side Postgres collection. Search keeps the previous index until seed and source are both ready, then one swap publishes pgvector and BM25 together. A seed-only, source-only, or single passing-test ingest swaps just that scope. Use **`VectorDBService.clear_db()`** only to wipe pgvector and `bm25_chunks` without re-running ingest.
 
 Example layout in the repo under test:
 
@@ -180,7 +180,7 @@ Ingestion uses a **dual-index** design: the same source chunks are stored differ
 - Source and seed files are split into chunks, then **enriched with an LLM summary** using **language-agnostic ingest prompts** (`shared/ingestion_prompts.py`, wired via `shared/repo_language.py`).
 - Chunk splitting and **file scanning** use **`REPO_LANGUAGE`** and matching suffixes via `get_ingest_allowed_extensions()` (**seed and source** share code extensions; source may also include `.md`).
 - **Embeddings** are computed on **`page_content`** (the summary), not on raw syntax, and stored with LangChain **PGVector**.
-- One `save_documents` call commits the whole batch and does not replace rows already in the collection. `mode=both` therefore commits seed, then source. Seed rows are stored with `metadata["test_status"]` = `passed`.
+- Embeddings are written to a **staging collection** first. A scoped ingest then swaps that scope into the live collection in one transaction (seed rows, source rows, or one `relative_path`). `mode=both` keeps the live index unchanged until seed and source are both in staging, then swaps pgvector and BM25 together. Seed rows are stored with `metadata["test_status"]` = `passed`.
 - The **original chunk** is kept in **`metadata["source_code"]`** and is returned with semantic search (`VectorDBService.search_code`).
 
 ### BM25 (`bm25_chunks`)
