@@ -75,7 +75,7 @@ On pytest failure:
 | **pgvector** (LangChain PGVector collection) | LLM **summaries** embedded in `page_content`; raw chunk in `metadata.source_code` | Semantic search (source + seeds) |
 | **BM25** (Postgres `bm25_chunks`) | **Raw** source code chunks (non-test files) | Keyword / symbol-style dependency lookup |
 
-Seed ingest (`--both` first pass) uses test-oriented summaries and commits that batch before source starts. Source ingest adds production code, then replaces the BM25 corpus in one transaction. See README § [Ingestion & retrieval storage](../README.md#ingestion--retrieval-storage).
+Seed ingest (`--both` first pass) uses test-oriented summaries and commits that batch before source starts. Source ingest adds production code, then replaces the BM25 corpus in one transaction. Before each scoped ingest, pgvector rows for that scope are deleted (`--both` clears the collection; seed/source-only by `is_test`; single passing test by `relative_path`). See README § [Ingestion & retrieval storage](../README.md#ingestion--retrieval-storage).
 
 ```mermaid
 flowchart TB
@@ -84,7 +84,8 @@ flowchart TB
     Split[CodeProcessor splitter]
     LLM[LLM chunk summary]
     Scan --> Split --> LLM
-    LLM --> PgAdd[PGVector add_documents]
+    LLM --> PgDel[delete scoped embeddings]
+    PgDel --> PgAdd[PGVector add_documents]
     Split --> Meta[metadata.source_code]
     Meta --> PgAdd
     Meta --> BM25Build[bm25_chunks replace]

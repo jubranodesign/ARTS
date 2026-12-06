@@ -25,6 +25,9 @@ class _Processor:
 
 
 class _Vdb:
+    def delete_embeddings(self, *, is_test=None, relative_path=None):
+        return 0
+
     def save_documents(self, chunks):
         return True
 

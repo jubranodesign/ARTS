@@ -60,6 +60,46 @@ class VectorDBService:
             row = conn.execute(statement, {"name": self._collection}).one()
         return int(row.n)
 
+    def delete_all_embeddings(self) -> int:
+        """Drop every embedding row for this collection (keeps the collection record)."""
+        statement = text(
+            """
+            DELETE FROM langchain_pg_embedding AS e
+            USING langchain_pg_collection AS c
+            WHERE e.collection_id = c.uuid AND c.name = :name
+            """
+        )
+        with self._engine.begin() as conn:
+            result = conn.execute(statement, {"name": self._collection})
+            return int(result.rowcount or 0)
+
+    def delete_embeddings(
+        self,
+        *,
+        is_test: bool | None = None,
+        relative_path: str | None = None,
+    ) -> int:
+        """Remove rows before replace ingest. Scope by test flag and/or file path."""
+        conditions = ["e.collection_id = c.uuid", "c.name = :name"]
+        params: dict = {"name": self._collection}
+
+        if relative_path is not None:
+            conditions.append("e.cmetadata->>'relative_path' = :relative_path")
+            params["relative_path"] = relative_path
+        elif is_test is True:
+            conditions.append("e.cmetadata @> '{\"is_test\": true}'::jsonb")
+        elif is_test is False:
+            conditions.append("NOT (e.cmetadata @> '{\"is_test\": true}'::jsonb)")
+
+        statement = text(
+            "DELETE FROM langchain_pg_embedding AS e "
+            "USING langchain_pg_collection AS c "
+            f"WHERE {' AND '.join(conditions)}"
+        )
+        with self._engine.begin() as conn:
+            result = conn.execute(statement, params)
+            return int(result.rowcount or 0)
+
     def save_documents(self, chunks: list) -> bool:
         if not chunks:
             logger.warning("No chunks provided to save.")

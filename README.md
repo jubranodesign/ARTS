@@ -109,7 +109,7 @@ Golden seeds show the researcher **how your project writes tests**: imports, moc
 
 - Keep seeds **representative** of the style you want generated.
 - Cover the **kinds of complexity** you care about in target modules.
-- Re-run **`python ingest.py --repo-path "%REPO_PATH%" --both`** after changing seed files. **`save_documents`** appends pgvector rows and does not delete the previous ones. Clear the collection first (`VectorDBService.clear_db()` also clears `bm25_chunks`), or the old **`N/A`** chunks stay beside the new ones.
+- Re-run **`python ingest.py --repo-path "%REPO_PATH%" --both`** after changing seed files. Ingest **replaces** pgvector rows for the scope being indexed (`--both` wipes the collection first; seed/source-only deletes by `is_test`; a passing test re-ingest deletes by `relative_path`). BM25 source chunks are already replaced on source ingest. Use **`VectorDBService.clear_db()`** only if you want to wipe pgvector **and** `bm25_chunks` without re-running full ingest, or to drop leftover duplicates from an older build.
 
 Example layout in the repo under test:
 

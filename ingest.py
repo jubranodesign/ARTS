@@ -8,7 +8,7 @@ from services.code_processor import CodeProcessor
 from services.document_factory import DocumentFactory
 from services.scanner import CodeScanner
 from services.vector_db_service import VectorDBService
-from shared.paths import get_repo_path, get_repo_seed_path
+from shared.paths import get_repo_path, get_repo_seed_path, normalize_relative_path
 from shared.repo_language import (
     get_chunk_summary_prompt,
     get_ingest_allowed_extensions,
@@ -74,6 +74,12 @@ def run_ingestion(
         chunks = proc.process(documents)
         print_chunks_summary(chunks)
 
+        removed = vdb.delete_embeddings(is_test=is_test)
+        logger.info(
+            "Removed %s existing embedding rows before ingest (is_test=%s)",
+            removed,
+            is_test,
+        )
         success = vdb.save_documents(chunks)
 
         bm25_saved = True
@@ -129,6 +135,8 @@ def run_both_ingestion(
     """Seed/golden tests first, then full source (pgvector + BM25)."""
     if provider is None:
         provider = get_ingest_model_provider()
+    removed = vdb.delete_all_embeddings()
+    logger.info("Removed %s embedding rows before mode=both ingest", removed)
     seed_ok = run_ingestion_for_repo(vdb, IngestMode.SEED, repo_root=repo_root, provider=provider)
     source_ok = run_ingestion_for_repo(vdb, IngestMode.SOURCE, repo_root=repo_root, provider=provider)
     return seed_ok and source_ok
@@ -167,6 +175,9 @@ def ingest_passed_test_file(
     if not chunks:
         logger.error("No chunks produced for %s", relative_path)
         return False
+    rel = normalize_relative_path(relative_path)
+    removed = vdb.delete_embeddings(relative_path=rel)
+    logger.info("Removed %s embedding rows for test file %s", removed, rel)
     return bool(vdb.save_documents(chunks))
 
 
