@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from graph.runner import run_graph_async
+from graph.thread_lock import ThreadBusyError
 from shared.constants import resolve_user_task
 from shared.graph_config import GRAPH_CONFIG_OVERRIDE_KEYS, new_run_thread_id
 from shared.graph_service_config import graph_listen_host, graph_listen_port
@@ -93,6 +94,8 @@ def create_app() -> FastAPI:
                 repo_path=None,
                 overrides=overrides,
             )
+        except ThreadBusyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:
             logger.exception("Graph run failed")
             raise HTTPException(status_code=500, detail=str(exc)) from exc

@@ -11,6 +11,7 @@ from langchain_core.messages import HumanMessage
 
 from graph.builder import build_app, close_app
 from graph.run_log import RunLog
+from graph.thread_lock import hold_thread_lock
 from shared.constants import resolve_user_task
 from shared.graph_config import build_langgraph_run_config
 from shared.paths import get_repo_path
@@ -43,38 +44,39 @@ async def run_graph_async(
     run_log = RunLog(thread_id, task)
     logger.info("Run log: %s", run_log.path)
 
-    app, conn = await build_app()
-    try:
-        await app.aupdate_state(
-            config,
-            {
-                "user_input": task,
-                "messages": [HumanMessage(content=task)],
-                "test_run_status": "pending",
-            },
-        )
-        async for event in app.astream(None, config, stream_mode="updates"):
-            for node_name, output in event.items():
-                run_log.node(node_name, output)
-                if on_update is not None:
-                    on_update(node_name, output)
-        final_state = (await app.aget_state(config)).values
-        result = {
-            "thread_id": thread_id,
-            "test_run_status": final_state.get("test_run_status", "unknown"),
-            "test_file_path": final_state.get("test_file_path"),
-            "last_run_logs": final_state.get("last_run_logs"),
-            "target_file": final_state.get("target_file"),
-            "run_log_path": str(run_log.path),
-        }
-        run_log.finish(result)
-        return result
-    except Exception as exc:
-        run_log.error(exc)
-        raise
-    finally:
-        await close_app(conn)
-        logger.debug("Graph checkpoint connection closed for thread %s", thread_id)
+    async with hold_thread_lock(thread_id):
+        app, conn = await build_app()
+        try:
+            await app.aupdate_state(
+                config,
+                {
+                    "user_input": task,
+                    "messages": [HumanMessage(content=task)],
+                    "test_run_status": "pending",
+                },
+            )
+            async for event in app.astream(None, config, stream_mode="updates"):
+                for node_name, output in event.items():
+                    run_log.node(node_name, output)
+                    if on_update is not None:
+                        on_update(node_name, output)
+            final_state = (await app.aget_state(config)).values
+            result = {
+                "thread_id": thread_id,
+                "test_run_status": final_state.get("test_run_status", "unknown"),
+                "test_file_path": final_state.get("test_file_path"),
+                "last_run_logs": final_state.get("last_run_logs"),
+                "target_file": final_state.get("target_file"),
+                "run_log_path": str(run_log.path),
+            }
+            run_log.finish(result)
+            return result
+        except Exception as exc:
+            run_log.error(exc)
+            raise
+        finally:
+            await close_app(conn)
+            logger.debug("Graph checkpoint connection closed for thread %s", thread_id)
 
 
 def run_graph_sync(

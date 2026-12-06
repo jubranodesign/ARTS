@@ -145,9 +145,9 @@ Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 | Piece | Behavior |
 |-------|----------|
 | `POST /ingest` | Synchronous. One thread until seed (then source, for `both`) is committed. Search stays on the event loop. |
-| `POST /runs` | Async graph run. The HTTP call waits until the agent finishes. Omit `thread_id` to get a new `run-<uuid>` per request (parallel-safe checkpoints). A queue (Cloud Tasks) is not wired up. |
+| `POST /runs` | Async graph run. The HTTP call waits until the agent finishes. Omit `thread_id` to get a new `run-<uuid>` per request. The same `thread_id` while a run is in progress returns 409. A queue (Cloud Tasks) is not wired up. |
 | Search during ingest | Sees the last committed batch. It does not see an uncommitted BM25 replace. After the seed commit and before the source commit, semantic search can see new seed rows beside the previous source rows. |
-| Locks | No application lock. Postgres transactions are the boundary. |
+| Locks | Ingest swap and an in-flight graph `thread_id` each take a Postgres advisory lock. There is no lock on the repo directory. |
 
 A periodic Cloud Scheduler call can use the same `POST /ingest` and wait for `200`. That is configuration (timeout, secrets, token), after a second ingest on a long-lived RAG process succeeds. Re-ingest on the same process can still fail with `Collection not found`; restart the RAG process or replace the collection before relying on a schedule.
 
