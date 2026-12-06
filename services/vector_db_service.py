@@ -316,7 +316,9 @@ class VectorDBService:
                         f"Missing collection for swap live={self._collection!r} staging={staging_name!r}"
                     )
                 if replace_all:
-                    deleted = conn.execute(_delete_embeddings_sql(), {"name": self._collection})
+                    predicate, params = _keep_saved_tests_predicate()
+                    params["name"] = self._collection
+                    deleted = conn.execute(_delete_embeddings_sql(predicate), params)
                 else:
                     predicate, params = _scope_predicate(is_test=is_test, relative_path=relative_path)
                     params["name"] = self._collection
@@ -430,6 +432,15 @@ def swap_lock_key(live_collection: str) -> str:
 
 def _delete_collection_sql():
     return text("DELETE FROM langchain_pg_collection WHERE name = :name")
+
+
+def _keep_saved_tests_predicate() -> tuple[str, dict]:
+    """--both replaces seed and source. Rows under tests/ stay in the live index."""
+    normalized = "replace(e.cmetadata->>'relative_path', :backslash, '/')"
+    return (
+        f"NOT ({normalized} = 'tests' OR {normalized} LIKE 'tests/%')",
+        {"backslash": "\\"},
+    )
 
 
 def _scope_predicate(

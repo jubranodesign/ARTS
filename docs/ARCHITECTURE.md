@@ -75,7 +75,7 @@ On pytest failure:
 | **pgvector** (LangChain PGVector collection) | LLM **summaries** embedded in `page_content`; raw chunk in `metadata.source_code` | Semantic search (source + seeds) |
 | **BM25** (Postgres `bm25_chunks`) | **Raw** source code chunks (non-test files) | Keyword / symbol-style dependency lookup |
 
-Seed ingest (`--both` first pass) uses test-oriented summaries. For `mode=both`, seed and source are written to a private staging collection; search keeps the live index until one locked swap publishes pgvector and BM25 together. A single-scope ingest uses its own staging collection and swaps only that scope (by `is_test`, or by `relative_path` for one passing test). See README § [Ingestion & retrieval storage](../README.md#ingestion--retrieval-storage).
+Seed ingest (`--both` first pass) uses test-oriented summaries. For `mode=both`, seed and source are written to a private staging collection; search keeps the live index until one locked swap publishes pgvector and BM25 together. Rows under `tests/` stay in the live collection. A single-scope ingest uses its own staging collection and swaps only that scope (by `is_test`, or by `relative_path` for one passing test). See README § [Ingestion & retrieval storage](../README.md#ingestion--retrieval-storage).
 
 ```mermaid
 flowchart TB

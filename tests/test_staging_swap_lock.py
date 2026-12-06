@@ -71,5 +71,7 @@ def test_swap_takes_advisory_lock_then_drops_staging_collection():
         include_bm25=True,
     )
     assert "pg_advisory_xact_lock" in conn.sql[0]
+    delete_sql = next(sql for sql in conn.sql if sql.startswith("DELETE FROM langchain_pg_embedding"))
+    assert "tests/%" in delete_sql
     assert "DELETE FROM langchain_pg_collection" in conn.sql[-1]
     assert vdb._bm25_retriever is None
