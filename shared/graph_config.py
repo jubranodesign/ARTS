@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import TypedDict
 
 from shared.run_policy import get_default_model_provider
@@ -23,6 +24,11 @@ GRAPH_CONFIG_ALL_KEYS: frozenset[str] = (
 )
 
 DEFAULT_THREAD_ID = "test_session_001"
+
+
+def new_run_thread_id() -> str:
+    """Fresh checkpoint key for one HTTP graph run (parallel-safe)."""
+    return f"run-{uuid.uuid4()}"
 
 
 class GraphConfigurable(TypedDict, total=False):

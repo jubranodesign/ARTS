@@ -145,7 +145,7 @@ Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 | Piece | Behavior |
 |-------|----------|
 | `POST /ingest` | Synchronous. One thread until seed (then source, for `both`) is committed. Search stays on the event loop. |
-| `POST /runs` | Async graph run. The HTTP call waits until the agent finishes. A queue (Cloud Tasks) is not wired up. |
+| `POST /runs` | Async graph run. The HTTP call waits until the agent finishes. Omit `thread_id` to get a new `run-<uuid>` per request (parallel-safe checkpoints). A queue (Cloud Tasks) is not wired up. |
 | Search during ingest | Sees the last committed batch. It does not see an uncommitted BM25 replace. After the seed commit and before the source commit, semantic search can see new seed rows beside the previous source rows. |
 | Locks | No application lock. Postgres transactions are the boundary. |
 

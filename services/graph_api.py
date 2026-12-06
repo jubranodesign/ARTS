@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from graph.runner import run_graph_async
 from shared.constants import resolve_user_task
-from shared.graph_config import GRAPH_CONFIG_OVERRIDE_KEYS
+from shared.graph_config import GRAPH_CONFIG_OVERRIDE_KEYS, new_run_thread_id
 from shared.graph_service_config import graph_listen_host, graph_listen_port
 from shared.logging_config import configure_logging
 from shared.repo_cli import service_repo_root
@@ -46,15 +46,15 @@ class HealthResponse(BaseModel):
     status: str
 
 
-def _overrides_from_request(body: RunRequest) -> dict | None:
+def _overrides_from_request(body: RunRequest) -> dict:
     overrides: dict = {}
-    if body.thread_id:
-        overrides["thread_id"] = body.thread_id
+    raw_thread = (body.thread_id or "").strip()
+    overrides["thread_id"] = raw_thread if raw_thread else new_run_thread_id()
     if body.model_provider:
         overrides["model_provider"] = body.model_provider
     if body.model_providers:
         overrides["model_providers"] = body.model_providers
-    return overrides or None
+    return overrides
 
 
 def create_app() -> FastAPI:
@@ -79,11 +79,14 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         task = resolve_user_task(body.user_task)
         overrides = _overrides_from_request(body)
-        if overrides:
-            bad = set(overrides) - GRAPH_CONFIG_OVERRIDE_KEYS
-            if bad:
-                raise HTTPException(status_code=400, detail=f"Invalid overrides: {bad}")
-        logger.info("Graph run starting task_len=%s overrides=%s", len(task), list((overrides or {}).keys()))
+        bad = set(overrides) - GRAPH_CONFIG_OVERRIDE_KEYS
+        if bad:
+            raise HTTPException(status_code=400, detail=f"Invalid overrides: {bad}")
+        logger.info(
+            "Graph run starting task_len=%s thread_id=%s",
+            len(task),
+            overrides["thread_id"],
+        )
         try:
             result = await run_graph_async(
                 task,

@@ -249,7 +249,7 @@ Built by `shared/graph_config.build_langgraph_run_config`. **Not** the same as `
 
 | Key | Required | Set via | Used by |
 |-----|----------|---------|---------|
-| `thread_id` | yes | default / `GRAPH_CONFIG` | Postgres checkpointer |
+| `thread_id` | yes | `POST /runs`: auto `run-<uuid>` if omitted; in-process: `DEFAULT_THREAD_ID` / `GRAPH_CONFIG` | Postgres checkpointer |
 | `model_provider` | yes | `MODEL_PROVIDER` env / `GRAPH_CONFIG` | default for all LLM nodes |
 | `model_providers` | no | `GRAPH_CONFIG` only | per-node map, e.g. `{"writer": "mistral", "researcher": "groq"}` |
 | `repo_path` | yes | graph runner from `REPO_PATH` | in-process graph only |
