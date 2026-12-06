@@ -1,3 +1,4 @@
+import threading
 from unittest.mock import MagicMock
 
 from services.vector_db_service import (
@@ -61,6 +62,8 @@ def test_swap_takes_advisory_lock_then_drops_staging_collection():
     vdb = object.__new__(VectorDBService)
     vdb._collection = "codebase_index"
     vdb._bm25_retriever = MagicMock()
+    vdb._bm25_cache_key = (1, 1)
+    vdb._bm25_lock = threading.Lock()
     conn = _Conn()
     vdb._engine = MagicMock()
     vdb._engine.begin.return_value = _Begin(conn)

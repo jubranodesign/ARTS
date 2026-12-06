@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 import uuid
 
 from langchain_community.retrievers import BM25Retriever
@@ -32,6 +33,7 @@ class VectorDBService:
         self._engine = create_engine(self._database_url)
         self._bm25_retriever: BM25Retriever | None = None
         self._bm25_cache_key: tuple[int, int] | None = None
+        self._bm25_lock = threading.Lock()
         logger.info("Initializing Postgres vector store collection=%s", collection_name)
         try:
             self._store = PGVector(
@@ -167,7 +169,7 @@ class VectorDBService:
         """Replace the stored keyword corpus. Ranking stays in BM25Retriever."""
         if not self._replace_bm25_named(self._collection, documents):
             return False
-        self._bm25_retriever = None
+        self._invalidate_bm25_cache()
         return True
 
     def has_bm25_index(self) -> bool:
@@ -179,12 +181,11 @@ class VectorDBService:
         return int(row.n) > 0
 
     def search_bm25(self, query: str, k: int = 3) -> list[Document]:
-        self._ensure_bm25_cache_fresh()
         retriever = self._get_bm25_retriever()
         if retriever is None:
             return []
-        retriever.k = k
-        return list(retriever.invoke(query))
+        view = _bm25_retriever_view(retriever, k)
+        return list(view.invoke(query))
 
     def search_code(self, query: str, k: int = 5, filter_dict: dict | None = None) -> str:
         if self.count() == 0:
@@ -261,7 +262,7 @@ class VectorDBService:
                 text("DELETE FROM bm25_chunks WHERE collection_name = :name"),
                 {"name": self._collection},
             )
-        self._bm25_retriever = None
+        self._invalidate_bm25_cache()
         logger.info("Database cleared.")
 
     def _discard_named_staging(self, collection_name: str) -> None:
@@ -274,7 +275,7 @@ class VectorDBService:
 
     def _clear_bm25_rows(self) -> None:
         self._clear_named_rows(self._collection, embeddings=False, bm25=True)
-        self._bm25_retriever = None
+        self._invalidate_bm25_cache()
 
     def _clear_named_rows(self, collection_name: str, *, embeddings: bool = True, bm25: bool = True) -> None:
         with self._engine.begin() as conn:
@@ -337,7 +338,7 @@ class VectorDBService:
                     _write_bm25_from_staging(conn, self._collection, staging_name)
                 conn.execute(_delete_collection_sql(), {"name": staging_name})
             if include_bm25:
-                self._bm25_retriever = None
+                self._invalidate_bm25_cache()
             logger.info(
                 "Swapped %s embeddings onto %s (removed %s live rows)",
                 int(moved.rowcount or 0),
@@ -378,16 +379,8 @@ class VectorDBService:
             row = conn.execute(statement, {"name": self._collection}).one()
         return int(row.n), int(row.max_id)
 
-    def _ensure_bm25_cache_fresh(self) -> None:
-        fingerprint = self._bm25_corpus_fingerprint()
-        if self._bm25_retriever is None:
-            return
-        if fingerprint != self._bm25_cache_key:
-            logger.info(
-                "BM25 corpus changed in Postgres (fingerprint %s -> %s); invalidating in-process cache",
-                self._bm25_cache_key,
-                fingerprint,
-            )
+    def _invalidate_bm25_cache(self) -> None:
+        with self._bm25_lock:
             self._bm25_retriever = None
             self._bm25_cache_key = None
 
@@ -395,18 +388,25 @@ class VectorDBService:
         fingerprint = self._bm25_corpus_fingerprint()
         if self._bm25_retriever is not None and fingerprint == self._bm25_cache_key:
             return self._bm25_retriever
-        self._bm25_retriever = None
-        documents = self._load_bm25_documents()
-        if not documents:
+        with self._bm25_lock:
+            fingerprint = self._bm25_corpus_fingerprint()
+            if self._bm25_retriever is not None and fingerprint == self._bm25_cache_key:
+                return self._bm25_retriever
+            self._bm25_retriever = None
+            documents = self._load_bm25_documents()
+            if not documents:
+                self._bm25_cache_key = fingerprint
+                return None
+            logger.info(
+                "Building BM25 retriever from %s chunks (cached for this process).",
+                len(documents),
+            )
+            self._bm25_retriever = BM25Retriever.from_documents(
+                documents,
+                preprocess_func=get_bm25_preprocess_func(),
+            )
             self._bm25_cache_key = fingerprint
-            return None
-        logger.info("Building BM25 retriever from %s chunks (cached for this process).", len(documents))
-        self._bm25_retriever = BM25Retriever.from_documents(
-            documents,
-            preprocess_func=get_bm25_preprocess_func(),
-        )
-        self._bm25_cache_key = fingerprint
-        return self._bm25_retriever
+            return self._bm25_retriever
 
     def _load_bm25_documents(self) -> list[Document]:
         statement = text(
@@ -420,6 +420,13 @@ class VectorDBService:
         with self._engine.connect() as conn:
             rows = conn.execute(statement, {"name": self._collection}).mappings()
             return [_bm25_document(row) for row in rows]
+
+
+def _bm25_retriever_view(retriever: BM25Retriever, k: int) -> BM25Retriever:
+    """Shallow copy so concurrent searches can use different k values."""
+    view = retriever.model_copy()
+    view.k = k
+    return view
 
 
 def new_staging_collection_name(live_collection: str) -> str:

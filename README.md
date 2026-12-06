@@ -190,7 +190,7 @@ Ingestion uses a **dual-index** design: the same source chunks are stored differ
 - Tokenization follows **`REPO_LANGUAGE`** via `get_bm25_preprocess_func()` in `shared/repo_language.py`: **Python** splitter id → `python_code_tokenizer`; other known languages → `generic_code_tokenizer`.
 - The Python tokenizer adds a `def_name` / `class_name` token only beside a real `def` or `class`. `POST /search/bm25` wraps a bare symbol as `def <name>` before ranking, so a definition outranks a call site. The route returns the first of the top 3 hits that is not the target file.
 - The researcher reaches this through MCP `search_dependencies_bm25` → RAG HTTP.
-- The RAG process caches `BM25Retriever` in memory. Each BM25 search compares `COUNT` / `MAX(id)` on `bm25_chunks` for the live collection, so ingest from another process (for example `python ingest.py` on the host) is picked up without restarting RAG. Ingest through `POST /ingest` in the same process still clears the cache directly.
+- The RAG process caches `BM25Retriever` in memory. Each BM25 search compares `COUNT` / `MAX(id)` on `bm25_chunks` for the live collection, so ingest from another process (for example `python ingest.py` on the host) is picked up without restarting RAG. A lock lets only one thread rebuild that cache. Each search copies the retriever before setting `k`, so concurrent calls do not share that field. Ingest through `POST /ingest` in the same process still clears the cache directly.
 
 ### Researcher vs offline eval
 
