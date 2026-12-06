@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import uuid
 
 from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
@@ -31,7 +32,6 @@ class VectorDBService:
         self._engine = create_engine(self._database_url)
         self._bm25_retriever: BM25Retriever | None = None
         self._bm25_cache_key: tuple[int, int] | None = None
-        self._staging_store: PGVector | None = None
         logger.info("Initializing Postgres vector store collection=%s", collection_name)
         try:
             self._store = PGVector(
@@ -62,8 +62,9 @@ class VectorDBService:
             row = conn.execute(statement, {"name": self._collection}).one()
         return int(row.n)
 
-    def staging_collection_name(self) -> str:
-        return f"{self._collection}__staging"
+    def new_staging_collection_name(self) -> str:
+        """Private side collection for one publish. Concurrent ingests do not share it."""
+        return new_staging_collection_name(self._collection)
 
     def delete_all_embeddings(self) -> int:
         """Drop every embedding row for this collection (keeps the collection record)."""
@@ -91,7 +92,7 @@ class VectorDBService:
         """Empty side collection. Search keeps reading this store until publish."""
         staging = VectorDBService(
             database_url=self._database_url,
-            collection_name=self.staging_collection_name(),
+            collection_name=self.new_staging_collection_name(),
             embeddings=self._embeddings,
         )
         staging.delete_all_embeddings()
@@ -110,27 +111,33 @@ class VectorDBService:
         if not chunks:
             logger.warning("No chunks provided to publish.")
             return False
-        staging_name = self.staging_collection_name()
-        self._clear_named_rows(staging_name)
+        staging_name = self.new_staging_collection_name()
+        published = False
         try:
+            store = PGVector(
+                embeddings=self._embeddings,
+                collection_name=staging_name,
+                connection=self._database_url,
+                use_jsonb=True,
+                create_extension=False,
+            )
             logger.info("Adding %s chunks to staging collection %s", len(chunks), staging_name)
-            self._staging_pgvector().add_documents(chunks)
+            store.add_documents(chunks)
+            if bm25_documents is not None and not self._replace_bm25_named(staging_name, bm25_documents):
+                return False
+            published = self._swap_in(
+                staging_name,
+                is_test=is_test,
+                relative_path=relative_path,
+                include_bm25=bm25_documents is not None,
+            )
+            return published
         except Exception as exc:
-            logger.error("Error adding documents to staging: %s", exc)
-            self._clear_named_rows(staging_name)
+            logger.error("Error adding documents to staging %s: %s", staging_name, exc)
             return False
-        if bm25_documents is not None and not self._replace_bm25_named(staging_name, bm25_documents):
-            self._clear_named_rows(staging_name)
-            return False
-        published = self._swap_in(
-            staging_name,
-            is_test=is_test,
-            relative_path=relative_path,
-            include_bm25=bm25_documents is not None,
-        )
-        if not published:
-            self._clear_named_rows(staging_name)
-        return published
+        finally:
+            if not published:
+                self._discard_named_staging(staging_name)
 
     def publish_staging(self, staging: "VectorDBService") -> bool:
         """Replace the live pgvector collection and BM25 corpus with staging. One commit."""
@@ -141,11 +148,7 @@ class VectorDBService:
 
     def discard_staging(self, staging: "VectorDBService") -> None:
         """Drop an unpublished side collection after a failed ingest."""
-        try:
-            staging.delete_all_embeddings()
-            staging._clear_bm25_rows()
-        except Exception as exc:
-            logger.error("Failed to discard staging collection %s: %s", staging._collection, exc)
+        self._discard_named_staging(staging._collection)
 
     def save_documents(self, chunks: list) -> bool:
         if not chunks:
@@ -261,16 +264,13 @@ class VectorDBService:
         self._bm25_retriever = None
         logger.info("Database cleared.")
 
-    def _staging_pgvector(self) -> PGVector:
-        if self._staging_store is None:
-            self._staging_store = PGVector(
-                embeddings=self._embeddings,
-                collection_name=self.staging_collection_name(),
-                connection=self._database_url,
-                use_jsonb=True,
-                create_extension=False,
-            )
-        return self._staging_store
+    def _discard_named_staging(self, collection_name: str) -> None:
+        try:
+            self._clear_named_rows(collection_name)
+            with self._engine.begin() as conn:
+                conn.execute(_delete_collection_sql(), {"name": collection_name})
+        except Exception as exc:
+            logger.error("Failed to discard staging collection %s: %s", collection_name, exc)
 
     def _clear_bm25_rows(self) -> None:
         self._clear_named_rows(self._collection, embeddings=False, bm25=True)
@@ -305,6 +305,10 @@ class VectorDBService:
         """Move staging rows onto the live collection in one transaction."""
         try:
             with self._engine.begin() as conn:
+                conn.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+                    {"lock_key": swap_lock_key(self._collection)},
+                )
                 live_id = _collection_uuid(conn, self._collection)
                 staging_id = _collection_uuid(conn, staging_name)
                 if live_id is None or staging_id is None:
@@ -329,6 +333,7 @@ class VectorDBService:
                 )
                 if include_bm25:
                     _write_bm25_from_staging(conn, self._collection, staging_name)
+                conn.execute(_delete_collection_sql(), {"name": staging_name})
             if include_bm25:
                 self._bm25_retriever = None
             logger.info(
@@ -413,6 +418,18 @@ class VectorDBService:
         with self._engine.connect() as conn:
             rows = conn.execute(statement, {"name": self._collection}).mappings()
             return [_bm25_document(row) for row in rows]
+
+
+def new_staging_collection_name(live_collection: str) -> str:
+    return f"{live_collection}__staging-{uuid.uuid4()}"
+
+
+def swap_lock_key(live_collection: str) -> str:
+    return f"arts-swap:{live_collection}"
+
+
+def _delete_collection_sql():
+    return text("DELETE FROM langchain_pg_collection WHERE name = :name")
 
 
 def _scope_predicate(
