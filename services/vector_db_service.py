@@ -303,7 +303,15 @@ class VectorDBService:
         replace_all: bool = False,
         include_bm25: bool = False,
     ) -> bool:
-        """Move staging rows onto the live collection in one transaction."""
+        """Move staging rows onto the live collection in one transaction.
+
+        The first publish has no live collection row. That row is renamed
+        from the staging name, so embeddings keep the same collection id.
+        Later publishes move rows onto the existing live id.
+        """
+        adopted = False
+        moved_count = 0
+        deleted_count = 0
         try:
             with self._engine.begin() as conn:
                 conn.execute(
@@ -312,39 +320,59 @@ class VectorDBService:
                 )
                 live_id = _collection_uuid(conn, self._collection)
                 staging_id = _collection_uuid(conn, staging_name)
-                if live_id is None or staging_id is None:
+                if staging_id is None:
                     raise RuntimeError(
-                        f"Missing collection for swap live={self._collection!r} staging={staging_name!r}"
+                        f"Missing staging collection for swap staging={staging_name!r}"
                     )
-                if replace_all:
-                    predicate, params = _keep_saved_tests_predicate()
-                    params["name"] = self._collection
-                    deleted = conn.execute(_delete_embeddings_sql(predicate), params)
+                if live_id is None:
+                    conn.execute(
+                        _rename_collection_sql(),
+                        {"live_name": self._collection, "staging_name": staging_name},
+                    )
+                    if include_bm25:
+                        _write_bm25_from_staging(conn, self._collection, staging_name)
+                    adopted = True
                 else:
-                    predicate, params = _scope_predicate(is_test=is_test, relative_path=relative_path)
-                    params["name"] = self._collection
-                    deleted = conn.execute(_delete_embeddings_sql(predicate), params)
-                moved = conn.execute(
-                    text(
-                        """
-                        UPDATE langchain_pg_embedding
-                        SET collection_id = :live_id
-                        WHERE collection_id = :staging_id
-                        """
-                    ),
-                    {"live_id": live_id, "staging_id": staging_id},
-                )
-                if include_bm25:
-                    _write_bm25_from_staging(conn, self._collection, staging_name)
-                conn.execute(_delete_collection_sql(), {"name": staging_name})
+                    if replace_all:
+                        predicate, params = _keep_saved_tests_predicate()
+                        params["name"] = self._collection
+                        deleted = conn.execute(_delete_embeddings_sql(predicate), params)
+                    else:
+                        predicate, params = _scope_predicate(
+                            is_test=is_test, relative_path=relative_path
+                        )
+                        params["name"] = self._collection
+                        deleted = conn.execute(_delete_embeddings_sql(predicate), params)
+                    moved = conn.execute(
+                        text(
+                            """
+                            UPDATE langchain_pg_embedding
+                            SET collection_id = :live_id
+                            WHERE collection_id = :staging_id
+                            """
+                        ),
+                        {"live_id": live_id, "staging_id": staging_id},
+                    )
+                    if include_bm25:
+                        _write_bm25_from_staging(conn, self._collection, staging_name)
+                    conn.execute(_delete_collection_sql(), {"name": staging_name})
+                    moved_count = int(moved.rowcount or 0)
+                    deleted_count = int(deleted.rowcount or 0)
             if include_bm25:
                 self._invalidate_bm25_cache()
-            logger.info(
-                "Swapped %s embeddings onto %s (removed %s live rows)",
-                int(moved.rowcount or 0),
-                self._collection,
-                int(deleted.rowcount or 0),
-            )
+            if adopted:
+                logger.info(
+                    "Adopted staging collection %s as live %s",
+                    staging_name,
+                    self._collection,
+                )
+            else:
+                logger.info(
+                    "Swapped %s embeddings onto %s (removed %s live rows)",
+                    moved_count,
+                    self._collection,
+                    deleted_count,
+                )
             return True
         except Exception as exc:
             logger.error("Error publishing staging collection %s: %s", staging_name, exc)
@@ -439,6 +467,16 @@ def swap_lock_key(live_collection: str) -> str:
 
 def _delete_collection_sql():
     return text("DELETE FROM langchain_pg_collection WHERE name = :name")
+
+
+def _rename_collection_sql():
+    return text(
+        """
+        UPDATE langchain_pg_collection
+        SET name = :live_name
+        WHERE name = :staging_name
+        """
+    )
 
 
 def _keep_saved_tests_predicate() -> tuple[str, dict]:
