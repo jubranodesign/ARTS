@@ -1,7 +1,9 @@
 import logging
-import os
 from pathlib import Path
+
 from langchain_core.documents import Document
+
+from shared.paths import normalize_relative_path
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +26,12 @@ class DocumentFactory:
                 return None
             
             rel_path = full_path.relative_to(root_path)
-            
+            relative_path = normalize_relative_path(str(rel_path))
+
             # בניית מטא-דאטה בסיסי
             metadata = {
                 "file_name": full_path.name,
-                "relative_path": str(rel_path),
+                "relative_path": relative_path,
                 "service": rel_path.parts[0] if len(rel_path.parts) > 1 else "root",
                 "file_type": DocumentFactory._classify_file(full_path.name, is_test),
                 "is_test": is_test
