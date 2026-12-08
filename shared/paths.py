@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -71,14 +72,36 @@ def normalize_relative_path(path: str, *, lowercase: bool = False) -> str:
     return normalized.lower() if lowercase else normalized
 
 
+def path_is_under_root(repo_root: str | Path, full_path: str | Path) -> bool:
+    """True when full_path resolves inside repo_root (follows symlinks)."""
+    root = Path(repo_root).expanduser().resolve()
+    path = Path(full_path).expanduser().resolve()
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
 def get_safe_full_path(base_path: str, relative_path: str) -> str:
-    """Join base_path with a model-provided relative path safely."""
+    """Resolve a repo-relative path; return '' if missing, absolute, or outside base_path."""
     if not relative_path:
         return ""
 
     clean_path = relative_path.strip().strip("'").strip('"')
-    full_path = os.path.join(base_path, clean_path)
-    return os.path.normpath(full_path)
+    if not clean_path or os.path.isabs(clean_path):
+        return ""
+
+    base = Path(base_path).expanduser().resolve()
+    try:
+        full = (base / clean_path).resolve()
+    except (OSError, RuntimeError):
+        return ""
+
+    if not path_is_under_root(base, full):
+        return ""
+
+    return str(full)
 
 
 def get_source_service_dir(repo_path: str, target_file: str) -> str:

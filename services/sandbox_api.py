@@ -61,15 +61,6 @@ def _resolve_repo(repo_path: str | None) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def _contained(repo_root: str, full_path: str) -> bool:
-    root = os.path.abspath(repo_root)
-    path = os.path.abspath(full_path)
-    try:
-        return os.path.commonpath([root, path]) == root
-    except ValueError:
-        return False
-
-
 def _pytest_env(repo_root: str, target_file: str | None) -> dict[str, str]:
     env = os.environ.copy()
     parts = [repo_root]
@@ -118,7 +109,7 @@ def _install_target_repo(repo_root: str, timeout: int) -> tuple[str, str] | None
 
 def execute_run(body: RunRequest, repo_root: str) -> RunResponse:
     full_path = get_safe_full_path(repo_root, body.test_path)
-    if not full_path or not _contained(repo_root, full_path):
+    if not full_path:
         return RunResponse(status="failed", logs="Error: test path is outside the target repository.")
     if not os.path.isfile(full_path):
         return RunResponse(status="failed", logs=f"Error: test file not found: {full_path}")
