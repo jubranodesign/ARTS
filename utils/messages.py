@@ -97,15 +97,33 @@ def extract_message_by_content(messages: list, content_trigger: str, message_typ
             
     return ""
 
+
+def _tool_message_content(message) -> str:
+    if isinstance(message, dict):
+        raw = message.get("content", "")
+    else:
+        raw = getattr(message, "content", "")
+    return get_clean_text(raw)
+
+
+def _is_tool_message(message) -> bool:
+    if isinstance(message, ToolMessage):
+        return True
+    if isinstance(message, dict):
+        return message.get("type") == "tool"
+    return getattr(message, "type", None) == "tool"
+
+
 def get_all_processed_tool_data(messages: list, filter_func=None) -> str:
     seen_content = set()
     combined_content = []
     
     for m in messages:
-        if getattr(m, 'type', '') == 'tool':
-            content = m.content
-            if filter_func:
-                content = filter_func(content)
+        if not _is_tool_message(m):
+            continue
+        content = _tool_message_content(m)
+        if filter_func:
+            content = filter_func(content)
             if content and "No reference" not in content:
                 # אנחנו מחלקים לפי הכותרת אבל שומרים אותה
                 chunks = content.split("--- RESULT")
@@ -120,7 +138,7 @@ def get_all_processed_tool_data(messages: list, filter_func=None) -> str:
                     if content_hash not in seen_content:
                         seen_content.add(content_hash)
                         combined_content.append(full_chunk.strip())
-                
+
     return "\n\n".join(combined_content)
 
 def filter_only_successful_tests(search_results_string: str) -> str:
