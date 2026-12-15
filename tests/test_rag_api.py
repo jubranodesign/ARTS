@@ -201,7 +201,13 @@ def test_search_semantic_source_empty_store(client, vdb):
     assert vdb.last_semantic is None
 
 
+def _clear_github_snapshot(monkeypatch) -> None:
+    for name in ("GITHUB_OWNER", "GITHUB_REPO", "GITHUB_SHA", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def test_ingest_ok(client, monkeypatch):
+    _clear_github_snapshot(monkeypatch)
     calls = {}
 
     def fake_run(vdb, mode, repo_root=None, provider=None):
@@ -221,6 +227,7 @@ def test_ingest_ok(client, monkeypatch):
 
 
 def test_ingest_failure_is_http_500(client, monkeypatch):
+    _clear_github_snapshot(monkeypatch)
     monkeypatch.setattr("services.rag_api.run_ingestion_mode", lambda *args, **kwargs: False)
     monkeypatch.setenv("REPO_PATH", os.getcwd())
     response = client.post("/ingest", json={"mode": "seed"})
@@ -228,12 +235,14 @@ def test_ingest_failure_is_http_500(client, monkeypatch):
 
 
 def test_ingest_missing_repo_is_http_400(client, monkeypatch):
+    _clear_github_snapshot(monkeypatch)
     monkeypatch.delenv("REPO_PATH", raising=False)
     response = client.post("/ingest", json={"mode": "seed"})
     assert response.status_code == 400
 
 
 def test_ingest_rejects_client_repo_path(client, monkeypatch):
+    _clear_github_snapshot(monkeypatch)
     monkeypatch.setenv("REPO_PATH", os.getcwd())
     response = client.post(
         "/ingest",

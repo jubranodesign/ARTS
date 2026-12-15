@@ -25,6 +25,36 @@ class GitHubTarballError(RuntimeError):
     """The snapshot could not be downloaded or extracted safely."""
 
 
+def fetch_github_tarball_bytes(
+    owner: str,
+    repo: str,
+    ref: str,
+    token: str,
+    *,
+    client: httpx.Client | None = None,
+) -> bytes:
+    """Download the gzip tarball bytes for one ref. Does not extract them."""
+    owner_q, repo_q, ref_q = _validated(owner, repo, ref)
+    secret = (token or "").strip()
+    if not secret:
+        raise GitHubTarballError(
+            "GitHub token is required to download a repository tarball."
+        )
+    url = f"{_API}/repos/{owner_q}/{repo_q}/tarball/{ref_q}"
+    headers = {
+        "Authorization": f"Bearer {secret}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "arts-ingest",
+    }
+    return _get_bytes(url, headers, client)
+
+
+def extract_github_tarball(payload: bytes, dest_dir: str | Path | None = None) -> Path:
+    """Extract gzip tarball bytes and return the snapshot root directory."""
+    return _extract(payload, dest_dir)
+
+
 def download_github_tarball(
     owner: str,
     repo: str,
@@ -39,23 +69,9 @@ def download_github_tarball(
     GitHub wraps the files in one top-level directory. That directory is the
     return value. ``token`` is a GitHub token with read access to the repo.
     """
-    owner_q, repo_q, ref_q = _validated(owner, repo, ref)
-    secret = (token or "").strip()
-    if not secret:
-        raise GitHubTarballError(
-            "GitHub token is required to download a repository tarball."
-        )
-
-    url = f"{_API}/repos/{owner_q}/{repo_q}/tarball/{ref_q}"
-    headers = {
-        "Authorization": f"Bearer {secret}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "arts-ingest",
-    }
-    payload = _get_bytes(url, headers, client)
-    root = _extract(payload, dest_dir)
-    logger.info("Extracted GitHub tarball %s/%s@%s to %s", owner_q, repo_q, ref, root)
+    payload = fetch_github_tarball_bytes(owner, repo, ref, token, client=client)
+    root = extract_github_tarball(payload, dest_dir)
+    logger.info("Extracted GitHub tarball %s/%s@%s to %s", owner, repo, ref, root)
     return root
 
 

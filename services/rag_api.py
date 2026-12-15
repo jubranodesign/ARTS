@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from ingest import ingest_passed_test_file, run_ingestion_mode
 from services.vector_db_service import VectorDBService
+from shared.ingest_snapshot import prepare_ingest_repo
 from shared.logging_config import configure_logging
 from shared.paths import normalize_relative_path
 from shared.rag_config import rag_listen_host, rag_listen_port
@@ -130,14 +131,19 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
     @app.post("/ingest", response_model=IngestResponse)
     def ingest(body: IngestRequest, request: Request) -> IngestResponse:
         try:
-            repo_root = service_repo_root(body.repo_path)
+            repo_root, cleanup = prepare_ingest_repo(body.repo_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        logger.info("HTTP ingest mode=%s repo=%s", body.mode, repo_root)
-        ok = run_ingestion_mode(request.app.state.vdb, body.mode, repo_root=repo_root)
-        if not ok:
-            raise HTTPException(status_code=500, detail="Ingestion failed during database saving")
-        return IngestResponse(mode=body.mode, repo_path=repo_root, ok=True)
+        try:
+            logger.info("HTTP ingest mode=%s repo=%s", body.mode, repo_root)
+            ok = run_ingestion_mode(request.app.state.vdb, body.mode, repo_root=repo_root)
+            if not ok:
+                raise HTTPException(
+                    status_code=500, detail="Ingestion failed during database saving"
+                )
+            return IngestResponse(mode=body.mode, repo_path=repo_root, ok=True)
+        finally:
+            cleanup()
 
     @app.post("/search/bm25", response_model=SearchResponse)
     async def search_bm25(body: Bm25SearchRequest, request: Request) -> SearchResponse:
