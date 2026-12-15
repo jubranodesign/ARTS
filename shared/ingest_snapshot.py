@@ -20,7 +20,7 @@ from shared.github_tarball import (
     fetch_github_tarball_bytes,
 )
 from shared.repo_cli import service_repo_root
-from shared.snapshot_store import local_snapshot_store_from_env
+from shared.snapshot_store import snapshot_store_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +46,10 @@ def prepare_ingest_repo(
         payload = fetch_github_tarball_bytes(
             spec["owner"], spec["repo"], spec["sha"], spec["token"]
         )
-        local_snapshot_store_from_env().put_archive(
+        locator = snapshot_store_from_env().put_archive(
             spec["owner"], spec["repo"], spec["sha"], payload
         )
+        logger.info("Stored ingest snapshot at %s", locator)
         root = extract_github_tarball(payload, parent)
     except Exception:
         shutil.rmtree(parent, ignore_errors=True)

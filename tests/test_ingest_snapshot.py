@@ -14,6 +14,7 @@ def _enable_snapshot(monkeypatch, store_dir: Path) -> None:
     monkeypatch.setenv("GITHUB_SHA", "abc123")
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
     monkeypatch.setenv("SNAPSHOT_STORE_DIR", str(store_dir))
+    monkeypatch.delenv("GCS_BUCKET", raising=False)
 
 
 def test_prepare_without_github_uses_repo_path(monkeypatch, tmp_path):
