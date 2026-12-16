@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -21,8 +23,8 @@ def test_put_and_get_round_trip(tmp_path):
 
     path = store.put_archive("acme", "demo", "abc123", payload)
 
-    assert path == tmp_path / "acme" / "demo" / "abc123.tar.gz"
-    assert path.read_bytes() == payload
+    assert Path(path) == tmp_path / "acme" / "demo" / "abc123.tar.gz"
+    assert Path(path).read_bytes() == payload
     assert store.get_archive("acme", "demo", "abc123") == payload
 
 

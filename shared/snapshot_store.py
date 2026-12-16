@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import quote
 
 import httpx
@@ -17,6 +18,16 @@ import httpx
 
 class SnapshotStoreError(RuntimeError):
     """The archive could not be stored or read."""
+
+
+class SnapshotStore(Protocol):
+    """Save and load a tarball. Disk and bucket each implement this on their own."""
+
+    def put_archive(self, owner: str, repo: str, sha: str, payload: bytes) -> str:
+        """Store the gzip bytes and return where they were written."""
+
+    def get_archive(self, owner: str, repo: str, sha: str) -> bytes:
+        """Return the gzip bytes for this owner, repo, and sha."""
 
 
 def snapshot_object_key(owner: str, repo: str, sha: str) -> str:
@@ -37,13 +48,13 @@ class LocalSnapshotStore:
     def root(self) -> Path:
         return self._root
 
-    def put_archive(self, owner: str, repo: str, sha: str, payload: bytes) -> Path:
+    def put_archive(self, owner: str, repo: str, sha: str, payload: bytes) -> str:
         if not payload:
             raise SnapshotStoreError("Refusing to store an empty tarball.")
         path = self._path_for(owner, repo, sha)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(payload)
-        return path
+        return str(path)
 
     def get_archive(self, owner: str, repo: str, sha: str) -> bytes:
         path = self._path_for(owner, repo, sha)
@@ -156,7 +167,7 @@ def gcs_snapshot_store_from_env() -> GcsSnapshotStore:
     return GcsSnapshotStore(bucket)
 
 
-def snapshot_store_from_env() -> LocalSnapshotStore | GcsSnapshotStore:
+def snapshot_store_from_env() -> SnapshotStore:
     """Use the bucket when ``GCS_BUCKET`` is set, otherwise the local directory."""
     if (os.getenv("GCS_BUCKET") or "").strip():
         return gcs_snapshot_store_from_env()
