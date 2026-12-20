@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from shared.files_http import files_request_headers
+from shared.rag_http import rag_request_headers
 from shared.google_identity import (
     GoogleIdentityError,
     cloud_run_audience,
@@ -74,3 +75,18 @@ def test_cloud_files_headers_use_the_google_token(monkeypatch):
     monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
     monkeypatch.setenv("GOOGLE_ID_TOKEN", "cloud-token")
     assert files_request_headers() == {"Authorization": "Bearer cloud-token"}
+
+
+def test_local_rag_headers_keep_the_service_token(monkeypatch):
+    monkeypatch.setenv("RAG_BASE_URL", "http://rag:8002")
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.delenv("GOOGLE_ID_TOKEN", raising=False)
+    assert rag_request_headers() == {"Authorization": "Bearer local-secret"}
+
+
+def test_cloud_rag_headers_use_the_google_token(monkeypatch):
+    monkeypatch.setenv("RAG_BASE_URL", "https://arts-rag.example.run.app")
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.setenv("GOOGLE_ID_TOKEN", "cloud-token")
+    assert rag_request_headers() == {"Authorization": "Bearer cloud-token"}
+

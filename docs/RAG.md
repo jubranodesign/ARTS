@@ -54,7 +54,7 @@ Routes:
 
 `POST /search/bm25` wraps a bare symbol as `def <name>` (`def_name` / `class_name`) before BM25 ranking. File tools use the Files MCP server ([FILES.md](FILES.md)). The RAG worker caches the in-memory BM25 retriever; each search compares `COUNT` / `MAX(id)` on live `bm25_chunks` so host-side `ingest.py` updates are visible without restart.
 
-When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /health` stays open. Empty token skips the check (local Compose).
+When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /health` stays open. Empty token skips the check (local Compose). MCP RAG sends a Google ID token when `RAG_BASE_URL` is the `https://` Cloud Run URL.
 
 ## Env contract
 

@@ -77,14 +77,16 @@ def get_json_sync(
     *,
     timeout: float,
     label: str,
+    headers: dict[str, str] | None = None,
 ) -> dict | str:
     """Sync GET JSON; returns parsed body dict or an error message string."""
     root = base.rstrip("/")
     url = f"{root}{path}"
+    request_headers = service_auth_headers() if headers is None else headers
     try:
         with httpx.Client() as client:
             response = client.get(
-                url, timeout=timeout, headers=service_auth_headers()
+                url, timeout=timeout, headers=request_headers
             )
             response.raise_for_status()
             body = response.json()
