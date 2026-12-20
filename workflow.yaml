@@ -1,0 +1,23 @@
+main:
+  params: [args]
+  steps:
+    - run_graph:
+        call: http.post
+        args:
+          url: https://arts-graph-365149894858.me-west1.run.app/runs
+          auth:
+            type: OIDC
+            audience: https://arts-graph-365149894858.me-west1.run.app
+          timeout: 1800
+          body:
+            user_task: ${args.user_task}
+        result: graph_result
+    - print_github:
+        call: sys.log
+        args:
+          text: Saving to GitHub
+          severity: INFO
+    - done:
+        return:
+          graph: ${graph_result.body}
+          github: Saving to GitHub
