@@ -11,6 +11,7 @@ COPY mcp_servers/__init__.py mcp_servers/__init__.py
 COPY shared/__init__.py shared/__init__.py
 COPY shared/files_config.py shared/files_config.py
 COPY shared/files_http.py shared/files_http.py
+COPY shared/google_identity.py shared/google_identity.py
 COPY shared/http_json.py shared/http_json.py
 COPY shared/service_token.py shared/service_token.py
 COPY shared/mcp_files_config.py shared/mcp_files_config.py

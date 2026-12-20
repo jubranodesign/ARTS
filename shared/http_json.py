@@ -24,14 +24,16 @@ async def post_json_async(
     *,
     timeout: float,
     label: str,
+    headers: dict[str, str] | None = None,
 ) -> dict | str:
     """POST JSON; returns parsed body dict or an error message string."""
     root = base.rstrip("/")
     url = f"{root}{path}"
+    request_headers = service_auth_headers() if headers is None else headers
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                url, json=payload, timeout=timeout, headers=service_auth_headers()
+                url, json=payload, timeout=timeout, headers=request_headers
             )
             response.raise_for_status()
             body = response.json()
@@ -49,14 +51,16 @@ def post_json_sync(
     *,
     timeout: float,
     label: str,
+    headers: dict[str, str] | None = None,
 ) -> dict | str:
     """Sync POST JSON; returns parsed body dict or an error message string."""
     root = base.rstrip("/")
     url = f"{root}{path}"
+    request_headers = service_auth_headers() if headers is None else headers
     try:
         with httpx.Client() as client:
             response = client.post(
-                url, json=payload, timeout=timeout, headers=service_auth_headers()
+                url, json=payload, timeout=timeout, headers=request_headers
             )
             response.raise_for_status()
             body = response.json()
