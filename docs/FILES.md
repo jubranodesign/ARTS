@@ -46,7 +46,10 @@ Env templates: `docker/files.env.example`, `docker/mcp-files.env.example`
 
 | Variable | Who | Notes |
 |----------|-----|--------|
-| `REPO_PATH` | Files API | Required; default repo root for all routes |
+| `REPO_PATH` | Files API | Required; default repo root for all routes. Cloud Run extracts the GitHub snapshot here |
+| `GITHUB_OWNER` / `GITHUB_REPO` / `GITHUB_SHA` | Files API | Unset: use the mount. Set: load that snapshot into `REPO_PATH` |
+| `GCS_BUCKET` or `SNAPSHOT_STORE_DIR` | Files API | Where the snapshot tarball is read. Bucket wins when set |
+| `GITHUB_TOKEN` | Files API | Needed only when the snapshot archive is not already stored |
 | `FILES_HOST` / `FILES_PORT` | Files API | Default `8004` |
 | `FILES_BASE_URL` | MCP files server | Host `http://127.0.0.1:8004`; compose `http://files:8004` |
 | `MCP_FILES_HOST` / `MCP_FILES_PORT` | MCP files | Default `8005` |

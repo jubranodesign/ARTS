@@ -8,6 +8,8 @@ from services.files_api import create_app
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
+    for name in ("GITHUB_OWNER", "GITHUB_REPO", "GITHUB_SHA", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("REPO_PATH", str(tmp_path))
     sample = tmp_path / "src" / "foo.py"
     sample.parent.mkdir(parents=True)
