@@ -336,6 +336,7 @@ Runs persist LangGraph state in Postgres (`DATABASE_URL`), same database as the 
 | `docs/MCP.md` | Researcher tools over MCP SSE |
 | `docs/FILES.md` | Read / write / patch over Files HTTP and MCP |
 | `docs/SANDBOX.md` | Pytest HTTP used by the executor |
+| `docs/WORKFLOW.md` | Cloud Workflow that runs the graph and opens a GitHub PR |
 | `main.py` | CLI + streaming UX |
 | `run_local.py` | Dev entry (`RUN=ingest\|agent\|both`) |
 | `ingest.py` | Host ingest into Postgres (pgvector + BM25) |

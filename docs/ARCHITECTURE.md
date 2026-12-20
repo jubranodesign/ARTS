@@ -124,6 +124,8 @@ The agent loops **researcher ↔ researcher_tools** until it finishes tool disco
 | **executor** | `POST` sandbox `/run` → pytest or BYOR runner |
 | **save_successful_test** | `POST /ingest/test-file` on RAG (one file, after the test passes). Snapshot mode copies that file from Files first |
 
+Cloud Workflow `arts-graph-flow` calls `POST /runs`, then opens a GitHub pull request only when the test passed. See [WORKFLOW.md](WORKFLOW.md).
+
 Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 
 ---

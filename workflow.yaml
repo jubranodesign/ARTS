@@ -1,6 +1,15 @@
 main:
   params: [args]
   steps:
+    - init:
+        assign:
+          - github_owner: jubranodesign
+          - github_repo: BackendPython
+          - files_url: https://arts-files-365149894858.me-west1.run.app
+          - github_secret: arts-workflow-github-token
+          - github_result:
+              skipped: true
+              reason: Test did not pass
     - run_graph:
         call: http.post
         args:
@@ -12,12 +21,135 @@ main:
           body:
             user_task: ${args.user_task}
         result: graph_result
-    - print_github:
+    - decide_github:
+        switch:
+          - condition: '${map.get(graph_result.body, "test_run_status") == "passed" and default(map.get(graph_result.body, "test_file_path"), "") != ""}'
+            next: read_test_file
+        next: skip_github
+    - read_test_file:
+        call: http.post
+        args:
+          url: '${files_url + "/read"}'
+          auth:
+            type: OIDC
+            audience: ${files_url}
+          body:
+            file_path: ${graph_result.body.test_file_path}
+            response_format: content
+        result: file_result
+    - check_file:
+        switch:
+          - condition: '${default(map.get(file_result.body, "content"), "") != ""}'
+            next: load_github_token
+        next: missing_file
+    - missing_file:
+        raise: Files did not return the passing test file
+    - load_github_token:
+        call: googleapis.secretmanager.v1.projects.secrets.versions.accessString
+        args:
+          secret_id: ${github_secret}
+        result: github_token
+    - prepare_github:
+        assign:
+          - test_path: ${graph_result.body.test_file_path}
+          - branch_name: '${"arts-" + graph_result.body.thread_id}'
+          - github_headers:
+              Authorization: '${"Bearer " + github_token}'
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+              User-Agent: arts-workflow
+          - encoded_content: '${base64.encode(text.encode(file_result.body.content, "UTF-8"))}'
+          - file_sha: ""
+    - get_repo:
+        call: http.get
+        args:
+          url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo}'
+          headers: ${github_headers}
+        result: repo_result
+    - get_base_ref:
+        call: http.get
+        args:
+          url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo + "/git/ref/heads/" + repo_result.body.default_branch}'
+          headers: ${github_headers}
+        result: base_ref
+    - create_branch:
+        call: http.post
+        args:
+          url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo + "/git/refs"}'
+          headers: ${github_headers}
+          body:
+            ref: '${"refs/heads/" + branch_name}'
+            sha: ${base_ref.body.object.sha}
+        result: branch_result
+    - get_existing_file:
+        try:
+          call: http.get
+          args:
+            url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo + "/contents/" + test_path}'
+            headers: ${github_headers}
+            query:
+              ref: ${branch_name}
+          result: existing_file
+        except:
+          as: e
+          steps:
+            - missing_or_fail:
+                switch:
+                  - condition: '${"HttpError" in e.tags and e.code == 404}'
+                    next: write_new_file
+                next: raise_existing
+            - raise_existing:
+                raise: ${e}
+    - remember_file_sha:
+        assign:
+          - file_sha: ${existing_file.body.sha}
+        next: write_existing_file
+    - write_new_file:
+        call: http.put
+        args:
+          url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo + "/contents/" + test_path}'
+          headers: ${github_headers}
+          body:
+            message: '${"Add passing ARTS test " + test_path}'
+            content: ${encoded_content}
+            branch: ${branch_name}
+        result: write_result
+        next: open_pr
+    - write_existing_file:
+        call: http.put
+        args:
+          url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo + "/contents/" + test_path}'
+          headers: ${github_headers}
+          body:
+            message: '${"Update passing ARTS test " + test_path}'
+            content: ${encoded_content}
+            branch: ${branch_name}
+            sha: ${file_sha}
+        result: write_result
+    - open_pr:
+        call: http.post
+        args:
+          url: '${"https://api.github.com/repos/" + github_owner + "/" + github_repo + "/pulls"}'
+          headers: ${github_headers}
+          body:
+            title: '${"ARTS passing test: " + test_path}'
+            head: ${branch_name}
+            base: ${repo_result.body.default_branch}
+            body: '${"Opened by arts-graph-flow after " + graph_result.body.thread_id + " passed."}'
+        result: pr_result
+    - save_github_result:
+        assign:
+          - github_result:
+              skipped: false
+              branch: ${branch_name}
+              pull_request_url: ${pr_result.body.html_url}
+        next: done
+    - skip_github:
         call: sys.log
         args:
-          text: Saving to GitHub
+          text: '${"Skipping GitHub PR because test_run_status is " + default(map.get(graph_result.body, "test_run_status"), "unknown")}'
           severity: INFO
     - done:
         return:
           graph: ${graph_result.body}
-          github: Saving to GitHub
+          github: ${github_result}
