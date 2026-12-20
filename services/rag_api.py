@@ -27,6 +27,7 @@ from shared.ingest_snapshot import prepare_ingest_repo
 from shared.logging_config import configure_logging
 from shared.paths import normalize_relative_path
 from shared.rag_config import rag_listen_host, rag_listen_port
+from shared.rag_repo import RagRepoError, sync_test_file_from_files
 from shared.repo_cli import service_repo_root
 from shared.service_token import ServiceTokenMiddleware
 
@@ -118,6 +119,10 @@ def create_app(vdb: VectorDBService | None = None) -> FastAPI:
             repo_root = service_repo_root(body.repo_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            sync_test_file_from_files(repo_root, body.file_path)
+        except RagRepoError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         logger.info("HTTP ingest test file=%s repo=%s", body.file_path, repo_root)
         ok = ingest_passed_test_file(
             request.app.state.vdb, repo_root, body.file_path

@@ -54,7 +54,7 @@ Routes:
 
 `POST /search/bm25` wraps a bare symbol as `def <name>` (`def_name` / `class_name`) before BM25 ranking. File tools use the Files MCP server ([FILES.md](FILES.md)). The RAG worker caches the in-memory BM25 retriever; each search compares `COUNT` / `MAX(id)` on live `bm25_chunks` so host-side `ingest.py` updates are visible without restart.
 
-When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /health` stays open. Empty token skips the check (local Compose). MCP RAG sends a Google ID token when `RAG_BASE_URL` is the `https://` Cloud Run URL.
+When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /health` stays open. Empty token skips the check (local Compose). MCP RAG sends a Google ID token when `RAG_BASE_URL` is the `https://` Cloud Run URL. Local Compose leaves GitHub coordinates unset so `POST /ingest/test-file` reads the shared mount. When `GITHUB_OWNER`, `GITHUB_REPO`, and `GITHUB_SHA` are set, RAG copies that test file from Files into `REPO_PATH` before indexing. When `FILES_BASE_URL` is an `https://` Cloud Run URL, RAG sends a Google ID token.
 
 ## Env contract
 
@@ -64,7 +64,10 @@ When `ARTS_SERVICE_TOKEN` is set, send `Authorization: Bearer <token>`. `GET /he
 | `GOOGLE_API_KEY` | yes (search) | `EMBEDDINGS_PROVIDER=gemini` (default) |
 | `RAG_BASE_URL` | no | Clients on the host; default `http://127.0.0.1:8002` |
 | `RAG_HOST` / `RAG_PORT` | no | Server bind; Cloud Run may set `PORT` |
-| `REPO_PATH` | ingest | Container path; compose uses `/workspace/repo`. Clients must not send `repo_path` |
+| `REPO_PATH` | ingest | Container path; compose uses `/workspace/repo`. Clients must not send `repo_path`. Snapshot `POST /ingest/test-file` writes the Files copy here |
+| `GITHUB_OWNER` / `GITHUB_REPO` / `GITHUB_SHA` | no | Unset: `POST /ingest/test-file` uses the mount. Set: pull that test file from Files |
+| `FILES_BASE_URL` | snapshot test ingest | Compose `http://files:8004`. Cloud Run Files uses the `https://` service URL |
+| `GOOGLE_ID_TOKEN` | no | Used when `FILES_BASE_URL` is `https://` and the metadata server is absent |
 | `MODEL_PROVIDER` + API key | ingest | e.g. `groq` + `GROQ_API_KEY` |
 | `ARTS_SERVICE_TOKEN` | no | Same value on every internal service. Empty skips auth |
 
@@ -79,7 +82,7 @@ Full RAG-only list: `docker/rag.env.example` → copy to `.env.rag` (gitignored)
 | `POST` | `/search/golden-tests` | Semantic (seed / tests) |
 | `POST` | `/search/source` | Semantic (source) |
 | `POST` | `/ingest` | Synchronous. Body: `mode` (`seed` \| `source` \| `both`). Do not send `repo_path`; use service `REPO_PATH` / compose mount. `200` only after the mode has been saved |
-| `POST` | `/ingest/test-file` | Index one passing test file. Do not send `repo_path` |
+| `POST` | `/ingest/test-file` | Index one passing test file. Do not send `repo_path`. Snapshot mode copies the file from Files first |
 
 **Ingest example (host):**
 

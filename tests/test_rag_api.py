@@ -251,3 +251,74 @@ def test_ingest_rejects_client_repo_path(client, monkeypatch):
     assert response.status_code == 400
     assert "Do not send repo_path" in response.json()["detail"]
     assert os.environ["REPO_PATH"] == os.getcwd()
+
+
+def test_ingest_test_file_mount_mode_does_not_call_files(client, monkeypatch, tmp_path):
+    _clear_github_snapshot(monkeypatch)
+    monkeypatch.setenv("REPO_PATH", str(tmp_path))
+    test_file = tmp_path / "tests" / "test_generated.py"
+    test_file.parent.mkdir()
+    test_file.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+
+    def fail_read(*_args, **_kwargs):
+        raise AssertionError("Files should not be called in mount mode")
+
+    ingested = {}
+
+    def fake_ingest(vdb, repo_root, file_path):
+        ingested["repo_root"] = repo_root
+        ingested["file_path"] = file_path
+        return True
+
+    monkeypatch.setattr("shared.rag_repo.post_files_sync", fail_read)
+    monkeypatch.setattr("services.rag_api.ingest_passed_test_file", fake_ingest)
+    response = client.post("/ingest/test-file", json={"file_path": "tests/test_generated.py"})
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert ingested["file_path"] == "tests/test_generated.py"
+    assert ingested["repo_root"] == os.path.abspath(str(tmp_path))
+
+
+def test_ingest_test_file_snapshot_pulls_from_files(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("GITHUB_OWNER", "acme")
+    monkeypatch.setenv("GITHUB_REPO", "demo")
+    monkeypatch.setenv("GITHUB_SHA", "abc123")
+    monkeypatch.setenv("REPO_PATH", str(tmp_path))
+    reads: list[str] = []
+
+    def fake_read(path, payload):
+        reads.append(payload["file_path"])
+        return {"text": "", "content": "def test_ok():\n    assert True\n"}
+
+    ingested = {}
+
+    def fake_ingest(vdb, repo_root, file_path):
+        ingested["content"] = (tmp_path / "tests" / "test_generated.py").read_text(
+            encoding="utf-8"
+        )
+        ingested["repo_root"] = repo_root
+        ingested["file_path"] = file_path
+        return True
+
+    monkeypatch.setattr("shared.rag_repo.post_files_sync", fake_read)
+    monkeypatch.setattr("services.rag_api.ingest_passed_test_file", fake_ingest)
+    response = client.post("/ingest/test-file", json={"file_path": "tests/test_generated.py"})
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert reads == ["tests/test_generated.py"]
+    assert ingested["content"] == "def test_ok():\n    assert True\n"
+    assert ingested["file_path"] == "tests/test_generated.py"
+
+
+def test_ingest_test_file_snapshot_fails_when_files_read_fails(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("GITHUB_OWNER", "acme")
+    monkeypatch.setenv("GITHUB_REPO", "demo")
+    monkeypatch.setenv("GITHUB_SHA", "abc123")
+    monkeypatch.setenv("REPO_PATH", str(tmp_path))
+    monkeypatch.setattr(
+        "shared.rag_repo.post_files_sync",
+        lambda *_args, **_kwargs: "Error calling Files /read: HTTP 403",
+    )
+    response = client.post("/ingest/test-file", json={"file_path": "tests/test_generated.py"})
+    assert response.status_code == 500
+    assert "HTTP 403" in response.json()["detail"]

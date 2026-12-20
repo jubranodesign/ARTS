@@ -14,6 +14,7 @@ services:
       RAG_HOST: 0.0.0.0
       RAG_PORT: 8002
       REPO_PATH: /workspace/repo
+      FILES_BASE_URL: http://files:8004
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-groq}
       GROQ_API_KEY: ${GROQ_API_KEY:-}

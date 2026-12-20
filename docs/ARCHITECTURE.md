@@ -122,7 +122,7 @@ The agent loops **researcher ↔ researcher_tools** until it finishes tool disco
 | **reviewer** | Critique plan; loop until review completes |
 | **writer** | First turn: `read_local_file` and `write_local_file`. After pytest fails: `read_local_file` and `patch_test_code` |
 | **executor** | `POST` sandbox `/run` → pytest or BYOR runner |
-| **save_successful_test** | `POST /ingest/test-file` on RAG (one file, after the test passes) |
+| **save_successful_test** | `POST /ingest/test-file` on RAG (one file, after the test passes). Snapshot mode copies that file from Files first |
 
 Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 
