@@ -2,7 +2,11 @@ import httpx
 import pytest
 
 from shared.files_http import files_request_headers
+from shared.mcp_files_config import mcp_files_base_url, mcp_files_sse_url
+from shared.mcp_http import mcp_request_headers
+from shared.mcp_rag_config import mcp_rag_base_url, mcp_rag_sse_url
 from shared.rag_http import rag_request_headers
+from shared.sandbox_http import sandbox_request_headers
 from shared.google_identity import (
     GoogleIdentityError,
     cloud_run_audience,
@@ -89,4 +93,46 @@ def test_cloud_rag_headers_use_the_google_token(monkeypatch):
     monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
     monkeypatch.setenv("GOOGLE_ID_TOKEN", "cloud-token")
     assert rag_request_headers() == {"Authorization": "Bearer cloud-token"}
+
+
+def test_local_sandbox_headers_keep_the_service_token(monkeypatch):
+    monkeypatch.setenv("SANDBOX_BASE_URL", "http://sandbox:8006")
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.delenv("GOOGLE_ID_TOKEN", raising=False)
+    assert sandbox_request_headers() == {"Authorization": "Bearer local-secret"}
+
+
+def test_cloud_sandbox_headers_use_the_google_token(monkeypatch):
+    monkeypatch.setenv("SANDBOX_BASE_URL", "https://arts-sandbox.example.run.app")
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.setenv("GOOGLE_ID_TOKEN", "cloud-token")
+    assert sandbox_request_headers() == {"Authorization": "Bearer cloud-token"}
+
+
+def test_mcp_base_url_strips_sse_for_the_cloud_run_audience(monkeypatch):
+    monkeypatch.setenv("MCP_RAG_BASE_URL", "https://arts-mcp-rag.example.run.app/sse")
+    monkeypatch.setenv("MCP_FILES_BASE_URL", "https://arts-mcp-files.example.run.app/")
+    assert mcp_rag_base_url() == "https://arts-mcp-rag.example.run.app"
+    assert mcp_rag_sse_url() == "https://arts-mcp-rag.example.run.app/sse"
+    assert mcp_files_base_url() == "https://arts-mcp-files.example.run.app"
+    assert mcp_files_sse_url() == "https://arts-mcp-files.example.run.app/sse"
+
+
+def test_local_mcp_headers_keep_the_service_token(monkeypatch):
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.delenv("GOOGLE_ID_TOKEN", raising=False)
+    assert mcp_request_headers("http://mcp-rag:8003") == {
+        "Authorization": "Bearer local-secret"
+    }
+
+
+def test_cloud_mcp_headers_use_the_google_token(monkeypatch):
+    monkeypatch.setenv("ARTS_SERVICE_TOKEN", "local-secret")
+    monkeypatch.setenv("GOOGLE_ID_TOKEN", "cloud-token")
+    assert mcp_request_headers("https://arts-mcp-rag.example.run.app") == {
+        "Authorization": "Bearer cloud-token"
+    }
+    assert mcp_request_headers("https://arts-mcp-files.example.run.app/sse") == {
+        "Authorization": "Bearer cloud-token"
+    }
 

@@ -14,12 +14,22 @@ def mcp_rag_listen_port() -> int:
     return int(raw)
 
 
-def mcp_rag_sse_url() -> str:
-    """SSE endpoint for a future graph MCP client."""
+def mcp_rag_base_url() -> str:
+    """MCP RAG service URL without the /sse path. Cloud Run audience."""
     base = (os.getenv("MCP_RAG_BASE_URL") or "http://127.0.0.1:8003").rstrip("/")
     if base.endswith("/sse"):
-        return base
-    return f"{base}/sse"
+        return base[: -len("/sse")]
+    return base
 
 
-__all__ = ["mcp_rag_listen_host", "mcp_rag_listen_port", "mcp_rag_sse_url"]
+def mcp_rag_sse_url() -> str:
+    """SSE endpoint for a future graph MCP client."""
+    return f"{mcp_rag_base_url()}/sse"
+
+
+__all__ = [
+    "mcp_rag_base_url",
+    "mcp_rag_listen_host",
+    "mcp_rag_listen_port",
+    "mcp_rag_sse_url",
+]

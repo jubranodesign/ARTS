@@ -136,7 +136,7 @@ Prompts assume **pytest** and Python syntax today (`REPO_LANGUAGE=python` only).
 | LangGraph `configurable` | `repo_path`, `model_provider`, `model_providers`, `thread_id` |
 | HTTP services | RAG, Files, Sandbox, and Graph read **their** `REPO_PATH`. Clients do not send `repo_path` |
 
-`ARTS_SERVICE_TOKEN` empty means local Compose does not check auth. When it is set, RAG, Files, Sandbox, Graph, and both MCP servers require `Authorization: Bearer` on every route except `GET /health`.
+`ARTS_SERVICE_TOKEN` empty means local Compose does not check auth. When it is set, RAG, Files, Sandbox, Graph, and both MCP servers require `Authorization: Bearer` on every route except `GET /health`. On private Cloud Run, callers send a Google ID token when the target URL is `https://`, and `ARTS_SERVICE_TOKEN` stays empty because Cloud Run already uses `Authorization`.
 
 ---
 

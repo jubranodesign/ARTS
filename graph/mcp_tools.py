@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from shared.mcp_files_config import mcp_files_sse_url
-from shared.mcp_rag_config import mcp_rag_sse_url
-from shared.service_token import service_auth_headers
+from shared.google_identity import GoogleIdentityError
+from shared.mcp_files_config import mcp_files_base_url, mcp_files_sse_url
+from shared.mcp_http import mcp_request_headers
+from shared.mcp_rag_config import mcp_rag_base_url, mcp_rag_sse_url
 
 _RESEARCHER = (
     "search_dependencies_bm25",
@@ -18,11 +19,23 @@ _WRITER = ("read_local_file", "write_local_file", "patch_test_code")
 
 
 async def load_mcp_tools() -> tuple[list, list, list, MultiServerMCPClient]:
-    headers = service_auth_headers()
+    try:
+        rag_headers = mcp_request_headers(mcp_rag_base_url())
+        files_headers = mcp_request_headers(mcp_files_base_url())
+    except GoogleIdentityError as exc:
+        raise RuntimeError(f"Could not authenticate to MCP Cloud Run: {exc}") from exc
     client = MultiServerMCPClient(
         {
-            "rag": {"transport": "sse", "url": mcp_rag_sse_url(), "headers": headers},
-            "files": {"transport": "sse", "url": mcp_files_sse_url(), "headers": headers},
+            "rag": {
+                "transport": "sse",
+                "url": mcp_rag_sse_url(),
+                "headers": rag_headers,
+            },
+            "files": {
+                "transport": "sse",
+                "url": mcp_files_sse_url(),
+                "headers": files_headers,
+            },
         }
     )
     tools = await client.get_tools()
