@@ -23,8 +23,12 @@ from pydantic import BaseModel, Field
 from shared.logging_config import configure_logging
 from shared.paths import get_safe_full_path, get_source_service_dir
 from shared.repo_language import is_python_pipeline
-from shared.repo_cli import service_repo_root
 from shared.sandbox_config import sandbox_listen_host, sandbox_listen_port
+from shared.sandbox_repo import (
+    SandboxRepoError,
+    prepare_sandbox_repo,
+    sync_test_file_from_files,
+)
 from shared.service_token import ServiceTokenMiddleware
 from utils.testing import run_tests
 
@@ -56,8 +60,8 @@ class HealthResponse(BaseModel):
 
 def _resolve_repo(repo_path: str | None) -> str:
     try:
-        return service_repo_root(repo_path)
-    except RuntimeError as exc:
+        return prepare_sandbox_repo(repo_path)
+    except (RuntimeError, SandboxRepoError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -108,6 +112,10 @@ def _install_target_repo(repo_root: str, timeout: int) -> tuple[str, str] | None
 
 
 def execute_run(body: RunRequest, repo_root: str) -> RunResponse:
+    try:
+        sync_test_file_from_files(repo_root, body.test_path)
+    except SandboxRepoError as exc:
+        return RunResponse(status="failed", logs=str(exc))
     full_path = get_safe_full_path(repo_root, body.test_path)
     if not full_path:
         return RunResponse(status="failed", logs="Error: test path is outside the target repository.")
@@ -140,8 +148,8 @@ def create_app() -> FastAPI:
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
         try:
-            repo_root = await asyncio.to_thread(service_repo_root, None)
-        except RuntimeError as exc:
+            repo_root = await asyncio.to_thread(prepare_sandbox_repo, None)
+        except (RuntimeError, SandboxRepoError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return HealthResponse(
             status="ok",

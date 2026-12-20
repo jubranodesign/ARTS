@@ -15,6 +15,8 @@ class _Result:
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
+    for name in ("GITHUB_OWNER", "GITHUB_REPO", "GITHUB_SHA", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("REPO_PATH", str(tmp_path))
     test_file = tmp_path / "tests" / "test_sample.py"
     test_file.parent.mkdir(parents=True)

@@ -121,6 +121,7 @@ services:
       SANDBOX_HOST: 0.0.0.0
       SANDBOX_PORT: 8006
       REPO_PATH: /workspace/repo
+      FILES_BASE_URL: http://files:8004
       ARTS_SERVICE_TOKEN: ${ARTS_SERVICE_TOKEN:-}
     volumes:
       - ${REPO_PATH:-.}:/workspace/repo

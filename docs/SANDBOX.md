@@ -6,7 +6,7 @@
 LangGraph executor → POST /run on SANDBOX_BASE_URL
 ```
 
-The graph executor already uses this service. Do not send `repo_path`; the sandbox reads its own `REPO_PATH`. When `ARTS_SERVICE_TOKEN` is set, `/run` requires the bearer. `GET /health` stays open.
+The graph executor already uses this service. Do not send `repo_path`; the sandbox reads its own `REPO_PATH`. When `ARTS_SERVICE_TOKEN` is set, `/run` requires the bearer. `GET /health` stays open. Local Compose leaves GitHub coordinates unset and uses the shared mount. When `GITHUB_OWNER`, `GITHUB_REPO`, and `GITHUB_SHA` are set, Sandbox extracts that snapshot into `REPO_PATH`, then copies `test_path` from Files before pytest.
 
 ## Run
 
@@ -32,9 +32,14 @@ Response: `status` is `passed` or `failed`, plus `logs`.
 
 | Variable | Notes |
 |----------|--------|
-| `REPO_PATH` | Target repository. Compose mounts it at `/workspace/repo` |
+| `REPO_PATH` | Target repository. Compose mounts it at `/workspace/repo`. Cloud Run extracts the GitHub snapshot here |
+| `GITHUB_OWNER` / `GITHUB_REPO` / `GITHUB_SHA` | Unset: use the mount. Set: load that snapshot into `REPO_PATH` |
+| `GCS_BUCKET` or `SNAPSHOT_STORE_DIR` | Where the snapshot tarball is read. Bucket wins when set |
+| `GITHUB_TOKEN` | Needed only when the snapshot archive is not already stored |
+| `FILES_BASE_URL` | Used in snapshot mode to pull the test file. Compose `http://files:8004`. Cloud Run Files uses the `https://` service URL |
+| `GOOGLE_ID_TOKEN` | Optional. Used when `FILES_BASE_URL` is `https://` and the metadata server is absent |
 | `SANDBOX_HOST` / `SANDBOX_PORT` | Bind. Default `8006`. Cloud Run sets `PORT` |
 | `SANDBOX_BASE_URL` | Graph executor. Host `http://127.0.0.1:8006` |
-| `ARTS_SERVICE_TOKEN` | Optional bearer. Empty skips checks |
+| `ARTS_SERVICE_TOKEN` | Optional bearer. Empty skips checks. Leave empty on private Cloud Run Sandbox |
 
 Image: `docker/sandbox/Dockerfile` + `requirements-sandbox.txt`.
