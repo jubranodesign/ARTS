@@ -13,7 +13,7 @@ from agents.writer_agent.writer_logic import (
 from graph.state import AgentState
 from shared.config import setup_node_llm
 from shared.tool_call_retry import invoke_with_tool_retry
-from utils.utils import build_agent_messages
+from utils.utils import build_agent_messages, unsaved_prompt_messages
 
 logger = logging.getLogger(__name__)
 
@@ -53,4 +53,7 @@ def call_writer(state: AgentState, config: RunnableConfig):
     )
 
     response = invoke_with_tool_retry(llm, input_messages, tools)
-    return {"messages": [response], "test_file_path": ctx.test_file_path}
+    return {
+        "messages": unsaved_prompt_messages(state, input_messages) + [response],
+        "test_file_path": ctx.test_file_path,
+    }

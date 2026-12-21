@@ -4,6 +4,7 @@ from utils.messages import (
     TRIM_TOKENS_AGENT,
     TRIM_TOKENS_RESEARCHER,
     build_agent_messages,
+    unsaved_prompt_messages,
     get_clean_text,
     get_trimmed_messages,
     prepare_chat_history,
@@ -24,6 +25,7 @@ from utils.testing import run_pytest, run_tests
 
 __all__ = [
     "build_agent_messages",
+    "unsaved_prompt_messages",
     "count_test_cases_from_list",
     "extract_python_path",
     "get_clean_text",

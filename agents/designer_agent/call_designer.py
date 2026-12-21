@@ -9,7 +9,7 @@ from graph.state import AgentState
 from shared.config import setup_node_llm
 from shared.tool_call_retry import invoke_with_tool_retry
 from shared.logging_rules import SHARED_LOGGING_RULES
-from utils.utils import build_agent_messages
+from utils.utils import build_agent_messages, unsaved_prompt_messages
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,9 @@ def call_designer(state: AgentState, config: RunnableConfig):
     # 5. קריאה למודל
     try:
         response = invoke_with_tool_retry(llm, messages_to_send, read_tools())
-        return {"messages": [response]}
+        return {
+            "messages": unsaved_prompt_messages(state, messages_to_send) + [response]
+        }
     except Exception as e:
         logger.error("Designer LLM Error: %s", e)
         logger.debug(
