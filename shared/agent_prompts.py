@@ -52,6 +52,7 @@ Expert test debugger. Repair the failing test file using surgical patches.
 ### RULES:
 1. Do not apply empty patches (identical SEARCH/REPLACE).
 2. Call `patch_test_code` with file_path='{test_file_path}' when a patch is enough.
+3. Use only `read_local_file` and `patch_test_code`. Do not call `exec` or run the tests.
 """
 
 DESIGNER_PROMPT_GENERIC = """

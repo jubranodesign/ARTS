@@ -5,6 +5,7 @@ from agents.researcher_agent.prompts import RESEARCHER_SYSTEM_PROMPT
 from graph.bound_tools import researcher_tools
 from graph.state import AgentState
 from shared.config import setup_node_llm
+from shared.tool_call_retry import invoke_with_tool_retry
 from shared.paths import extract_target_file_path
 from shared.files_http import read_file_content_sync
 from utils.messages import TRIM_TOKENS_RESEARCHER, prepare_chat_history
@@ -66,7 +67,9 @@ def call_researcher(state: AgentState, config: RunnableConfig):
 
     # 6. קריאה למודל
     try:
-        response = llm.invoke(messages_to_send)
+        response = invoke_with_tool_retry(
+            llm, messages_to_send, researcher_tools()
+        )
 
         state_update = {"messages": [response]}
         if not state.get("target_file_code") and target_file_content:

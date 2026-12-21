@@ -70,4 +70,5 @@ You are an Expert Python Debugger. Your single goal is to repair a failing Pytes
 1. **NO EMPTY PATCHES**: Never apply a patch where the SEARCH and REPLACE blocks are identical.
 2. **NEVER BLANKET MOCK THE TARGET**: Do NOT put `sys.modules['{root_package}']` into sys.modules.
 3. **EXECUTION**: Immediately call `patch_test_code` with file_path='{test_file_path}' and your patch_content. Do NOT rewrite the whole file if a surgical patch is enough.
+4. **TOOLS**: Use only `read_local_file` and `patch_test_code`. Do not call `exec`, `list_files`, or run pytest. The system runs the tests after the patch.
 """

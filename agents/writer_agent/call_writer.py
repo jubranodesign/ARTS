@@ -12,6 +12,7 @@ from agents.writer_agent.writer_logic import (
 )
 from graph.state import AgentState
 from shared.config import setup_node_llm
+from shared.tool_call_retry import invoke_with_tool_retry
 from utils.utils import build_agent_messages
 
 logger = logging.getLogger(__name__)
@@ -51,5 +52,5 @@ def call_writer(state: AgentState, config: RunnableConfig):
         [type(m).__name__ for m in input_messages],
     )
 
-    response = llm.invoke(input_messages)
+    response = invoke_with_tool_retry(llm, input_messages, tools)
     return {"messages": [response], "test_file_path": ctx.test_file_path}

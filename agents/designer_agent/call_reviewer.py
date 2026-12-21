@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage, SystemMessage
 from shared.repo_language import get_reviewer_prompt_template
 from graph.bound_tools import read_tools
 from shared.config import setup_node_llm
+from shared.tool_call_retry import invoke_with_tool_retry
 from shared.logging_rules import SHARED_LOGGING_RULES
 from utils.utils import build_agent_messages
 
@@ -54,7 +55,7 @@ def call_reviewer(state, config):
 
     # 6. הרצה
     try:
-        response = llm.invoke(messages_to_send)
+        response = invoke_with_tool_retry(llm, messages_to_send, read_tools())
         return {"messages": [response]}
     except Exception as e:
         logger.error("Reviewer Error: %s", e)

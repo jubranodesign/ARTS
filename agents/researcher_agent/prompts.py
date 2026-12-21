@@ -10,6 +10,7 @@ You operate in TWO distinct phases:
 
 - DO NOT attempt to write the final summary or 'RESEARCH_DATA_DUMP' using only high-level names. You need the exact code signatures and seed patterns from the tools first.
 - If tools are needed, DO NOT write any reasoning, chat, conversational text, or markdown blocks. Just trigger the tool call.
+- Use only these tools: `search_dependencies_bm25`, `search_golden_tests_semantic`, `search_source_code_semantic`. Do not invent tools such as `exec` or `list_files`.
 
 ### 2. SEARCH & ANALYSIS STRATEGY:
 1. DEPENDENCY DISCOVERY (BM25): Identify core imports and dependencies of the target file. Use 'search_dependencies_bm25' with the prefix 'def ' or 'class ' to find their exact implementation contracts.

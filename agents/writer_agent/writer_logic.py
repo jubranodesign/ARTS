@@ -150,7 +150,8 @@ def build_repair_messages(ctx: WriterContext, state: AgentState) -> tuple[System
     instruction = (
         f"🚨 TEST FAILED.\n"
         f"Do NOT generate explanation text or conversation. You MUST IMMEDIATELY call the "
-        f"`patch_test_code` tool to fix the syntax/logic error in file: {ctx.test_file_path}."
+        f"`patch_test_code` tool to fix the syntax/logic error in file: {ctx.test_file_path}. "
+        f"Use only `read_local_file` and `patch_test_code`. Do not call `exec` or run pytest."
     )
     logger.debug(
         "build_repair_messages system_prompt_len=%s instruction_len=%s",
@@ -223,6 +224,7 @@ def build_generate_messages(ctx: WriterContext, state: AgentState) -> tuple[Syst
             f"4. **SMART PATCHING**: For globally imported pip libraries, patch at the root: `mocker.patch('requests.get')`.\n"
             f"5. **EXACT COUNT**: Implement EXACTLY {tc_count} standalone Pytest functions.\n"
             f"6. **EXECUTION**: IMMEDIATELY call `write_local_file` with complete code to: {ctx.test_file_path}.\n"
+            f"7. **TOOLS**: Use only `read_local_file` and `write_local_file`. Do not call `exec`, `list_files`, or run pytest.\n"
         )
     else:
         instruction = (
@@ -230,6 +232,7 @@ def build_generate_messages(ctx: WriterContext, state: AgentState) -> tuple[Syst
             f"Use {resolve_test_framework()} patterns from golden seeds.\n"
             f"Implement EXACTLY {tc_count} {case_label}.\n"
             f"IMMEDIATELY call `write_local_file` with complete code to: {ctx.test_file_path}.\n"
+            f"Use only `read_local_file` and `write_local_file`. Do not call `exec` or run the tests.\n"
         )
     logger.debug(
         "build_generate_messages full_prompt_len=%s instruction_len=%s",
