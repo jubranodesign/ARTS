@@ -3,7 +3,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from services.sandbox_api import create_app
+from services.sandbox_api import _pytest_env, create_app
 
 
 class _Result:
@@ -76,6 +76,29 @@ def test_install_then_pytest(client, repo, monkeypatch):
     assert response.json()["status"] == "passed"
     assert calls[0][1:4] == ["-m", "pip", "install"]
     assert calls[1][1:3] == ["-m", "pytest"]
+
+
+def test_pytest_env_fills_missing_db_settings(monkeypatch, tmp_path):
+    for name in ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT", "DB_NAME"):
+        monkeypatch.delenv(name, raising=False)
+
+    env = _pytest_env(str(tmp_path), None)
+
+    assert env["DB_USER"] == "arts"
+    assert env["DB_PASSWORD"] == "arts"
+    assert env["DB_HOST"] == "127.0.0.1"
+    assert env["DB_PORT"] == "5432"
+    assert env["DB_NAME"] == "arts"
+
+
+def test_pytest_env_keeps_existing_db_settings(monkeypatch, tmp_path):
+    monkeypatch.setenv("DB_PORT", "6543")
+    monkeypatch.setenv("DB_HOST", "db.internal")
+
+    env = _pytest_env(str(tmp_path), None)
+
+    assert env["DB_PORT"] == "6543"
+    assert env["DB_HOST"] == "db.internal"
 
 
 def test_byor_runner(client, repo):

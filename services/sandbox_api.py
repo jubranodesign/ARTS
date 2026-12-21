@@ -37,6 +37,17 @@ logger = logging.getLogger(__name__)
 _DEFAULT_TIMEOUT = 60
 _DEFAULT_INSTALL_TIMEOUT = 300
 
+# Target modules may build a database URL at import time. These values only
+# make that URL parseable. create_engine does not connect during import, and
+# the generated tests still mock the database calls.
+_IMPORT_DB_DEFAULTS = {
+    "DB_USER": "arts",
+    "DB_PASSWORD": "arts",
+    "DB_HOST": "127.0.0.1",
+    "DB_PORT": "5432",
+    "DB_NAME": "arts",
+}
+
 
 class RunRequest(BaseModel):
     test_path: str = Field(min_length=1, description="Test file relative to the target repo")
@@ -65,8 +76,17 @@ def _resolve_repo(repo_path: str | None) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _fill_missing_db_env(env: dict[str, str]) -> None:
+    """Supply import-time database settings without replacing values already set."""
+    for key, value in _IMPORT_DB_DEFAULTS.items():
+        current = env.get(key)
+        if current is None or not str(current).strip():
+            env[key] = value
+
+
 def _pytest_env(repo_root: str, target_file: str | None) -> dict[str, str]:
     env = os.environ.copy()
+    _fill_missing_db_env(env)
     parts = [repo_root]
     if is_python_pipeline() and target_file and target_file.strip():
         service_dir = get_source_service_dir(repo_root, target_file.strip())
