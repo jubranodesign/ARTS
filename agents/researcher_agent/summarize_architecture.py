@@ -60,7 +60,7 @@ def summarize_architecture(state: AgentState, config: RunnableConfig):
 
         try:
             response = llm.invoke(input_messages)
-            raw_content = response.content.strip() if response else "None"
+            raw_content = get_clean_text(response.content).strip() if response else "None"
 
             score_match = re.search(r"CONFIDENCE_SCORE:\s*([\d\.]+)", raw_content)
             if score_match:

@@ -8,6 +8,7 @@ from shared.repo_language import (
     resolve_repo_language,
 )
 from shared.run_policy import get_ingest_model_provider
+from utils.messages import get_clean_text
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class CodeProcessor:
         logger.info("Created %s raw chunks. Starting semantic enrichment...", len(chunks))
 
         enriched_chunks = []
+        enriched_ok = 0
 
         # שלב ב': מעבר על הצ'אנקים והפיכתם ל-Multi-Vector Chunks
         for i, chunk in enumerate(chunks):
@@ -58,7 +60,9 @@ class CodeProcessor:
                 
                 # 2. פנייה ל-LLM לקבלת התיאור הסמנטי
                 response = self.llm.invoke(formatted_prompt)
-                semantic_description = response.content.strip()
+                semantic_description = get_clean_text(response.content).strip()
+                if not semantic_description:
+                    raise ValueError("LLM summary was empty")
                 
                 # 3. ביצוע ה-Swap באובייקט ה-Chunk הקיים:
                 # אנו מזריקים את קוד המקור למילון ה-Metadata
@@ -68,6 +72,7 @@ class CodeProcessor:
                 chunk.page_content = semantic_description
                 
                 enriched_chunks.append(chunk)
+                enriched_ok += 1
                 
             except Exception as e:
                 # מנגנון הגנה: אם קריאת ה-LLM נכשלת, לא שוברים את ה-Ingestion.
@@ -81,5 +86,9 @@ class CodeProcessor:
                 chunk.metadata["source_code"] = original_code
                 enriched_chunks.append(chunk)
 
-        logger.info("Successfully enriched %s chunks for Multi-Vector RAG.", len(enriched_chunks))
+        logger.info(
+            "Successfully enriched %s of %s chunks for Multi-Vector RAG.",
+            enriched_ok,
+            len(chunks),
+        )
         return enriched_chunks

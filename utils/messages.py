@@ -31,10 +31,17 @@ def get_clean_text(content):
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return " ".join(
-            block["text"] for block in content
-            if isinstance(block, dict) and "text" in block
-        )
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                if block:
+                    parts.append(block)
+                continue
+            if isinstance(block, dict):
+                text = block.get("text")
+                if isinstance(text, str) and text:
+                    parts.append(text)
+        return " ".join(parts)
     return str(content)
 
 
